@@ -22,6 +22,8 @@ export type CustomerCommerceEmailInput =
 			customerName: string;
 			orderId: string;
 			total: string;
+			/** Shown above the total when sales tax was charged. Item totals exclude it. */
+			salesTax?: string;
 			items: readonly CommerceEmailItem[];
 			delivery:
 				| {
@@ -65,6 +67,7 @@ export type OwnerCommerceEmailInput =
 			customerName: string;
 			customerEmail: string;
 			total: string;
+			salesTax?: string;
 			paymentStatus: string;
 			items: readonly CommerceEmailItem[];
 			shippingAddress: string;
@@ -528,6 +531,9 @@ function renderOrderReceipt(
 	input: Extract<CustomerCommerceEmailInput, { kind: "order_confirmation" }>,
 ) {
 	const items = `<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin-top: 10px;">${renderReceiptItems(input.items)}</table>`;
+	const salesTax = input.salesTax
+		? `<tr><td style="padding: 0 12px 9px 0; color: #555149; font-family: 'Noto Sans Mono', 'Roboto Mono', Menlo, 'Lucida Console', Monaco, Consolas, 'Liberation Mono', monospace; font-size: 13px; line-height: 1.45;">${receiptText("Sales tax")}</td><td align="right" style="padding: 0 0 9px; color: #555149; font-family: 'Noto Sans Mono', 'Roboto Mono', Menlo, 'Lucida Console', Monaco, Consolas, 'Liberation Mono', monospace; font-size: 13px; font-variant-numeric: tabular-nums; line-height: 1.45; white-space: nowrap;">${receiptText(input.salesTax)}</td></tr>`
+		: "";
 	const delivery =
 		input.delivery.kind === "digital"
 			? receiptSection(
@@ -560,7 +566,7 @@ function renderOrderReceipt(
 		],
 		body: `${receiptSection(
 			"Items sold",
-			`${items}<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin-top: 17px;"><tr><td style="padding: 0 12px 0 0; color: #262521; font-family: 'Noto Sans Mono', 'Roboto Mono', Menlo, 'Lucida Console', Monaco, Consolas, 'Liberation Mono', monospace; font-size: 16px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase;">${receiptText("Total purchase")}</td><td align="right" style="color: #262521; font-family: 'Noto Sans Mono', 'Roboto Mono', Menlo, 'Lucida Console', Monaco, Consolas, 'Liberation Mono', monospace; font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap;">${receiptText(input.total)}</td></tr></table>`,
+			`${items}<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin-top: 17px;">${salesTax}<tr><td style="padding: 0 12px 0 0; color: #262521; font-family: 'Noto Sans Mono', 'Roboto Mono', Menlo, 'Lucida Console', Monaco, Consolas, 'Liberation Mono', monospace; font-size: 16px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase;">${receiptText("Total purchase")}</td><td align="right" style="color: #262521; font-family: 'Noto Sans Mono', 'Roboto Mono', Menlo, 'Lucida Console', Monaco, Consolas, 'Liberation Mono', monospace; font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap;">${receiptText(input.total)}</td></tr></table>`,
 		)}${delivery}`,
 		footerTitle: "— Thank you —",
 		footer: `Questions? Reply to this email and we will help. Thank you for supporting ${input.brand.siteName}.`,
@@ -681,7 +687,9 @@ export function renderOwnerCommerceEmailHtml(input: OwnerCommerceEmailInput) {
 			],
 			body: `${section(
 				"Items to fulfill",
-				`<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin-top: 8px;">${renderItems(input.items)}</table>`,
+				`<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin-top: 8px;">${renderItems(input.items)}</table>${
+					input.salesTax ? detailTable([{ label: "Sales tax", value: input.salesTax }]) : ""
+				}`,
 				{ compact: true },
 			)}${section(
 				"Customer and delivery",

@@ -26,8 +26,23 @@ interface CreatePaymentCheckoutSessionBase {
 
 export type CreatePaymentCheckoutSessionOptions = CreatePaymentCheckoutSessionBase &
 	(
-		| { purpose: "invoice-payment"; idempotencyKey?: string; expiresAt?: number }
-		| { purpose: "order"; idempotencyKey: string; expiresAt: number }
+		| {
+				purpose: "invoice-payment";
+				idempotencyKey?: string;
+				expiresAt?: number;
+				/** Invoices carry their own tax line. */
+				automaticTax?: never;
+		  }
+		| {
+				purpose: "order";
+				idempotencyKey: string;
+				expiresAt: number;
+				/**
+				 * Stripe Tax adds sales tax on top of the listed prices. Hub-owned checkout only.
+				 * `digitalLines` marks, per line item, downloads that are not shipped goods.
+				 */
+				automaticTax?: { digitalLines: readonly boolean[] };
+		  }
 	);
 
 export interface PaymentCheckoutSessionResult {
@@ -72,8 +87,16 @@ export async function createPaymentCheckoutSession({
 	tenantCheckout,
 	idempotencyKey,
 	expiresAt,
+	automaticTax,
 }: CreatePaymentCheckoutSessionOptions): Promise<PaymentCheckoutSessionResult> {
 	if (purpose !== "invoice-payment") assertOrderProducersOpen();
+	// Connected accounts own their tax registrations; this platform setting never applies to them.
+	if (
+		automaticTax &&
+		(tenantCheckout?.requestOptions?.stripeAccount ||
+			automaticTax.digitalLines.length !== lineItems.length)
+	)
+		throw new Error("Automatic tax is limited to hub-owned checkout lines");
 	if (
 		purpose === "order" &&
 		(!idempotencyKey ||
@@ -105,7 +128,10 @@ export async function createPaymentCheckoutSession({
 						},
 					}
 				: {}),
-			line_items: lineItems,
+			line_items: automaticTax
+				? lineItems.map((line, index) => taxedLineItem(line, automaticTax.digitalLines[index]))
+				: lineItems,
+			...(automaticTax ? { automatic_tax: { enabled: true } } : {}),
 			mode: "payment",
 			success_url: successUrl,
 			cancel_url: cancelUrl,
@@ -120,6 +146,31 @@ export async function createPaymentCheckoutSession({
 		sessionId: session.id,
 		url: session.url,
 		...(expiresAt === undefined ? {} : { expiresAt }),
+	};
+}
+
+/** Stripe's general category for electronically supplied goods. */
+const DIGITAL_DOWNLOAD_TAX_CODE = "txcd_10000000";
+
+/**
+ * Pins tax on top of the listed price instead of following the account's dashboard default.
+ * Shipped goods keep the account's default tax code; downloads must not be taxed as shipped goods.
+ */
+function taxedLineItem(
+	line: Stripe.Checkout.SessionCreateParams.LineItem,
+	digital: boolean,
+): Stripe.Checkout.SessionCreateParams.LineItem {
+	const price = line.price_data;
+	if (!price?.product_data) throw new Error("Automatic tax requires inline prices");
+	return {
+		...line,
+		price_data: {
+			...price,
+			tax_behavior: "exclusive",
+			...(digital
+				? { product_data: { ...price.product_data, tax_code: DIGITAL_DOWNLOAD_TAX_CODE } }
+				: {}),
+		},
 	};
 }
 

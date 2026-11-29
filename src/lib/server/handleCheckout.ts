@@ -288,6 +288,14 @@ export async function createHandleCheckoutSession({
 		admissionClient,
 		bindSession,
 		verifyBeforePayment,
+		// Angels Rest collects its own sales tax; client accounts decide theirs separately.
+		...(site === "angelsrest.online" && account === null
+			? {
+					automaticTax: {
+						digitalLines: snapshotItems.map((item) => item.productKind === "digital_download"),
+					},
+				}
+			: {}),
 	});
 }
 
@@ -308,6 +316,7 @@ async function createAdmittedOrderCheckoutSession({
 	admissionClient = createCheckoutSessionAdmissionClient(),
 	bindSession,
 	verifyBeforePayment,
+	automaticTax,
 }: {
 	identity: CheckoutAdmissionIdentity;
 	tenantId?: string;
@@ -327,6 +336,7 @@ async function createAdmittedOrderCheckoutSession({
 	admissionClient?: CheckoutSessionAdmissionClient;
 	bindSession: (sessionId: string) => void;
 	verifyBeforePayment?: () => Promise<void>;
+	automaticTax?: { digitalLines: readonly boolean[] };
 }): Promise<PaymentCheckoutSessionResult & { expiresAt: number }> {
 	const financialIntent =
 		site === "angelsrest.online"
@@ -440,6 +450,7 @@ async function createAdmittedOrderCheckoutSession({
 			tenantCheckout,
 			idempotencyKey: permit.stripeIdempotencyKey,
 			expiresAt: requestedStripeExpiresAt,
+			...(automaticTax ? { automaticTax } : {}),
 		});
 	} catch (cause) {
 		await admissionClient.markUncertain(permit).catch(() => {});

@@ -443,6 +443,41 @@ describe("handle checkout orchestration", () => {
 		});
 	});
 
+	it("adds sales tax on top of hub prices and classifies downloads as digital goods", async () => {
+		const test = harness({
+			snapshotItems: [ITEM, { ...ITEM, productKind: "digital_download" }],
+			lineItems: [
+				buildCheckoutLineItem({ name: "Print", unitAmountCents: 4200 }),
+				buildCheckoutLineItem({ name: "Download", unitAmountCents: 1200 }),
+			],
+		});
+		await createHandleCheckoutSession(test.options);
+
+		const params = test.create.mock.calls[0]?.[0] as Stripe.Checkout.SessionCreateParams;
+		expect(params.automatic_tax).toEqual({ enabled: true });
+		expect(
+			params.line_items?.map((line) => [
+				line.price_data?.unit_amount,
+				line.price_data?.tax_behavior,
+				line.price_data?.product_data?.tax_code,
+			]),
+		).toEqual([
+			[4200, "exclusive", undefined],
+			[1200, "exclusive", "txcd_10000000"],
+		]);
+		// The caller's lines stay untouched for the admission fingerprint.
+		expect(test.options.lineItems[0]?.price_data).not.toHaveProperty("tax_behavior");
+	});
+
+	it("leaves a client account's checkout without the platform's sales tax", async () => {
+		const test = captureHarness();
+		await createHandleCheckoutSession(test.options);
+
+		const params = test.create.mock.calls[0]?.[0] as Stripe.Checkout.SessionCreateParams;
+		expect(params).not.toHaveProperty("automatic_tax");
+		expect(params.line_items?.[0]?.price_data).not.toHaveProperty("tax_behavior");
+	});
+
 	it("carries a server-resolved tenant ID into both durable checkout records", async () => {
 		const test = harness({
 			tenantCheckout: buildTenantCheckoutOptions({
