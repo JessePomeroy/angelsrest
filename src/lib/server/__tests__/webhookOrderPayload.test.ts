@@ -124,6 +124,21 @@ describe("buildConvexOrderCreatePayload", () => {
 		});
 	});
 
+	it("records item prices before sales tax, the tax itself, and a total that includes it", () => {
+		const payload = buildConvexOrderCreatePayload({
+			session: makeSession({ amount_subtotal: 2500, amount_total: 2650 }),
+			shippingDetails: null,
+			lineItems: [makeLineItem({ amount_tax: 150, amount_total: 2650 })],
+			siteUrl: "angelsrest.online",
+			webhookSecret: "secret",
+		});
+
+		expect(payload.items).toEqual([{ productName: "8x10 print", quantity: 2, price: 2500 }]);
+		expect(payload.subtotal).toBe(2500);
+		expect(payload.tax).toBe(150);
+		expect(payload.total).toBe(2650);
+	});
+
 	it("passes one discriminated snapshot input while Stripe keeps paid-field authority", () => {
 		const snapshot = {
 			schemaVersion: 1 as const,

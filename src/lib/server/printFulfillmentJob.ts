@@ -166,6 +166,7 @@ export async function runPrintFulfillmentStep(
 						id: order.stripeSessionId,
 						payment_intent: order.stripePaymentIntentId ?? null,
 						amount_total: order.total,
+						total_details: { amount_tax: order.tax ?? 0 },
 						payment_status: "paid",
 						metadata: null,
 						customer_details: { email: order.customerEmail, name: order.customerName ?? null },

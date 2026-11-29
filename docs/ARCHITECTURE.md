@@ -189,6 +189,21 @@ flags. `current/currentCheckoutCommerce.server.ts` resolves every new purchase
 from Convex and reserves a Convex handle-v2 snapshot before Stripe. Checkout,
 fulfillment, and downloads accept only that current snapshot contract.
 
+Angels Rest's own order checkout enables Stripe Tax (`automatic_tax`) with tax
+added on top of the listed price. Stripe collects only where the platform
+account holds a tax registration, so adding or removing a registration in
+Stripe changes collection without a deploy. Digital downloads carry Stripe's
+electronically-supplied tax code; shipped goods use the account default.
+Order items and receipt lines stay pre-tax and the order total includes tax.
+The charged amount is stored on the order as optional `tax` (minor units) and
+shown as its own row in confirmation emails, the checkout success page and the
+customer order-status page. The host sends `tax` only when tax was charged, so
+the Convex release that adds the field must be deployed before a tax
+registration is added in Stripe. Dashboard revenue remains paid gross and
+includes tax; Stripe's tax reports are the liability record. Connected-account
+checkouts and invoice payments are excluded. Client tax responsibility remains
+an open decision, and invoices keep their own percentage tax line.
+
 The Angels Rest hub is the sole order-intake and shipment-intake runtime:
 
 - `/api/webhooks/stripe` owns payment-mode commerce events for the hub and

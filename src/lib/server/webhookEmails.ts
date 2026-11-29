@@ -44,11 +44,18 @@ export type OrderEmailSession = Pick<
 		NonNullable<Stripe.Checkout.Session["customer_details"]>,
 		"name" | "email"
 	> | null;
+	/** Sales tax included in `amount_total`: Stripe's figure, or the stored order's on recovery. */
+	total_details?: { amount_tax: number } | null;
 };
 export type OrderEmailLineItem = Pick<
 	Stripe.LineItem,
 	"description" | "quantity" | "amount_total"
-> & { amount_subtotal?: number; price?: { unit_amount: number | null } | null };
+> & {
+	amount_subtotal?: number;
+	/** Sales tax included in `amount_total`. Absent on items rebuilt from a stored order's pre-tax prices. */
+	amount_tax?: number;
+	price?: { unit_amount: number | null } | null;
+};
 
 function commerceOrigin(profile: CommerceNotificationProfile) {
 	return profile.siteUrl.startsWith("http") ? profile.siteUrl : `https://${profile.siteUrl}`;
@@ -186,8 +193,14 @@ function commerceEmailItem(item: OrderEmailLineItem): CommerceEmailItem {
 		description: item.description ?? "Item",
 		quantity: String(quantity),
 		unitPrice: formatCents(lineItemUnitAmount(item, quantity)),
-		total: formatCents(item.amount_total),
+		total: formatCents(item.amount_total - (item.amount_tax ?? 0)),
 	};
+}
+
+/** Sales tax across the order, or undefined when none was charged. */
+function formatSalesTax(session: OrderEmailSession) {
+	const taxCents = session.total_details?.amount_tax ?? 0;
+	return taxCents > 0 ? formatCents(taxCents) : undefined;
 }
 
 // ─── Failure Alerting ────────────────────────────────────────────────────────
@@ -340,6 +353,7 @@ export async function sendCustomerConfirmation(
 	// existing confirmation until they have a download page to link to.
 	const isDigital = fulfillmentType === "digital" && isHubSite(notificationProfile.siteUrl);
 	const orderReference = orderNumber ?? session.id;
+	const salesTax = formatSalesTax(session);
 
 	const digitalSection = isDigital
 		? `
@@ -367,7 +381,7 @@ Hi ${shippingDetails?.name || session.customer_details?.name || "there"},
 Thank you! We have received your order and payment.
 
 ORDER DETAILS
-Order ID: ${orderReference}
+Order ID: ${orderReference}${salesTax ? `\nSales tax: ${salesTax}` : ""}
 Total: ${formatCents(session.amount_total || 0)}
 
 ITEMS ORDERED
@@ -387,6 +401,7 @@ ${origin}
 		customerName: shippingDetails?.name || session.customer_details?.name || "there",
 		orderId: orderReference,
 		total: formatCents(session.amount_total || 0),
+		...(salesTax ? { salesTax } : {}),
 		items: lineItems.map(commerceEmailItem),
 		delivery: isDigital
 			? {
@@ -480,12 +495,13 @@ export async function sendAdminNotification(
 	idempotencyKey?: string,
 ) {
 	const identity = resolveCommerceEmailIdentity(notificationProfile, " Orders");
+	const salesTax = formatSalesTax(session);
 	const emailContent = `
 🎉 NEW ORDER RECEIVED!
 
 ORDER DETAILS
 Order ID: ${session.id}
-Customer: ${customerEmail}
+Customer: ${customerEmail}${salesTax ? `\nSales tax: ${salesTax}` : ""}
 Total: ${formatCents(session.amount_total || 0)}
 Payment Status: ${session.payment_status}
 
@@ -513,6 +529,7 @@ This order was received through ${notificationProfile.siteName}.
 		customerName: shippingDetails?.name || customerEmail,
 		customerEmail,
 		total: formatCents(session.amount_total || 0),
+		...(salesTax ? { salesTax } : {}),
 		paymentStatus: String(session.payment_status),
 		items: lineItems.map(commerceEmailItem),
 		shippingAddress: formatShippingAddress(shippingDetails),

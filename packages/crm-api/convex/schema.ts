@@ -1231,6 +1231,9 @@ export default defineSchema({
 		),
 		subtotal: v.optional(v.number()),
 		total: v.number(),
+		// Sales tax in minor units as charged by Stripe Tax, included in `total` and
+		// excluded from item prices. Absent when none was charged.
+		tax: v.optional(v.number()),
 		// With provider_verified provenance, this is the original-charge processing
 		// component only: the sum of balance_transaction.fee_details whose type is
 		// exactly "stripe_fee". Compatibility values are explicitly legacy_unverified;
