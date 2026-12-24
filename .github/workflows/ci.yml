@@ -162,6 +162,11 @@ jobs:
         id: worker_install
         run: npm ci --prefix .contract/gallery-worker --ignore-scripts
 
+      # Tests and fixtures resolve $lib through the tsconfig that SvelteKit generates.
+      - &kit_sync
+        name: Generate the SvelteKit tsconfig
+        run: pnpm exec svelte-kit sync
+
       # Audit H41: run the full vitest suite on every PR / push so regressions
       # land in the status check, not in production.
       - name: Tests
@@ -249,6 +254,7 @@ jobs:
       - *pnpm
       - *install
       - *match_playwright
+      - *kit_sync
 
       - name: Component browser regressions
         run: pnpm test:browser --shard=${{ matrix.shard }}/${{ strategy.job-total }}
