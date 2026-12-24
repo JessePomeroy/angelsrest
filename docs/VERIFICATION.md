@@ -110,7 +110,7 @@ cached, version-matched Playwright image with `--pull=never` and `--network none
 it defaults to `webkit-mobile` unless projects are supplied. CI runs its
 browser jobs in the same image, pinned by digest, as the runner user, so they
 install no browsers or system packages; a `@playwright/test` bump must also update
-that image tag and digest in `ci.yml`. CI splits the component suite over six
+that image tag and digest in `ci.yml`. CI splits the component suite over eight
 machines with Playwright's `--shard`; each keeps the configured two workers. See the
 [browser README](../tests/browser/README.md) for fixture scope. Full-site E2E
 uses the application server on port 5173: CI exercises the built preview with a
