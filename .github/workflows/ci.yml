@@ -25,51 +25,54 @@ permissions:
   contents: read
   packages: read
 
+# Container steps otherwise run under dash; several steps use bash syntax.
+defaults:
+  run:
+    shell: bash
+
+# Workflow-level env: every job inherits these placeholders. Both the
+# type-check and the test suite reference `$env/static/public.*` /
+# `process.env.*` at module-load time; without these set, modules
+# like adminAuth.ts (which reads PUBLIC_CONVEX_URL) throw
+# "Auth backend not configured" before any test mocks can intercept.
+# Locally these values come from `.env.local`; CI gets the same shape
+# via this block so tests + type-check run against identical inputs.
+env:
+  STRIPE_SECRET_KEY: placeholder
+  STRIPE_WEBHOOK_SECRET: placeholder
+  STRIPE_PLATFORM_WEBHOOK_SECRET: placeholder
+  RESEND_API_KEY: placeholder
+  PUBLIC_SITE_URL: https://www.angelsrest.online
+  PUBLIC_STRIPE_PUBLIC_KEY: placeholder
+  # Public, non-secret production read endpoints. Browser E2E exercises the
+  # same Convex-only published-content boundary as the deployed site.
+  PUBLIC_CONVEX_URL: https://loyal-swan-967.convex.cloud
+  PUBLIC_CONVEX_SITE_URL: https://loyal-swan-967.convex.site
+  GALLERY_WORKER_URL: placeholder
+  GALLERY_ADMIN_SECRET: placeholder
+  CHECKOUT_SNAPSHOT_MODE: handle-v2
+  NEW_ORDER_CHECKOUT_CONTROL: '{"version":1,"tenants":[{"siteUrl":"angelsrest.online","state":"open","generation":1},{"siteUrl":"zippymiggy.com","state":"open","generation":1}]}'
+  RELEASE_WORKER_REVISION: d61ab374214583fbf76e66dbf79c9ef91e7190a2
+
 jobs:
-  ci:
+  static:
+    name: Lint and types
     runs-on: ubuntu-24.04
-    # The pinned Playwright image supplies Chromium, Firefox, WebKit and their
-    # system libraries, so no run downloads packages from Ubuntu mirrors. It runs
-    # as the runner user (1001): Firefox refuses root with a foreign HOME, and
-    # the workspace stays owned by the same user. Bump the tag and digest with
-    # @playwright/test.
-    container:
-      image: mcr.microsoft.com/playwright:v1.59.1-noble@sha256:b0ab6f3cb99aa7803adbc14d9027ec1785fc6e433b97e134e0f8fe61683b6b53
-      options: --user 1001 --shm-size=1g --init
-    # Container steps otherwise run under dash; several steps use bash syntax.
-    defaults:
-      run:
-        shell: bash
-    # Job-level env: every step inherits these placeholders. Both the
-    # type-check and the test suite reference `$env/static/public.*` /
-    # `process.env.*` at module-load time; without these set, modules
-    # like adminAuth.ts (which reads PUBLIC_CONVEX_URL) throw
-    # "Auth backend not configured" before any test mocks can intercept.
-    # Locally these values come from `.env.local`; CI gets the same shape
-    # via this block so tests + type-check run against identical inputs.
-    env:
-      STRIPE_SECRET_KEY: placeholder
-      STRIPE_WEBHOOK_SECRET: placeholder
-      STRIPE_PLATFORM_WEBHOOK_SECRET: placeholder
-      RESEND_API_KEY: placeholder
-      PUBLIC_SITE_URL: https://www.angelsrest.online
-      PUBLIC_STRIPE_PUBLIC_KEY: placeholder
-      # Public, non-secret production read endpoints. Browser E2E exercises the
-      # same Convex-only published-content boundary as the deployed site.
-      PUBLIC_CONVEX_URL: https://loyal-swan-967.convex.cloud
-      PUBLIC_CONVEX_SITE_URL: https://loyal-swan-967.convex.site
-      GALLERY_WORKER_URL: placeholder
-      GALLERY_ADMIN_SECRET: placeholder
-      CHECKOUT_SNAPSHOT_MODE: handle-v2
-      NEW_ORDER_CHECKOUT_CONTROL: '{"version":1,"tenants":[{"siteUrl":"angelsrest.online","state":"open","generation":1},{"siteUrl":"zippymiggy.com","state":"open","generation":1}]}'
-      RELEASE_WORKER_REVISION: d61ab374214583fbf76e66dbf79c9ef91e7190a2
+    timeout-minutes: 15
+    outputs:
+      dependency_install: ${{ steps.dependency_install.outcome }}
+      lint: ${{ steps.lint.outcome }}
+      typecheck: ${{ steps.typecheck.outcome }}
+      retired_checkout: ${{ steps.retired_checkout.outcome }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - &checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - &node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24.22.1
           package-manager-cache: false
@@ -77,31 +80,18 @@ jobs:
           scope: "@jessepomeroy"
           token: ""
 
-      - name: Enable reviewed pnpm
+      - &pnpm
+        name: Enable reviewed pnpm
         run: |
           corepack enable
           corepack pnpm --version | grep -Fx '10.34.5'
 
-      # Use the real, reviewed peer implementation; never copy its response shapes.
-      - name: Check out pinned gallery and artwork Worker contracts
-        id: worker_checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: JessePomeroy/gallery-worker
-          ref: ${{ env.RELEASE_WORKER_REVISION }}
-          path: .contract/gallery-worker
-          token: ${{ secrets.GH_PACKAGES_TOKEN }}
-          persist-credentials: false
-
-      - name: Install dependencies
+      - &install
+        name: Install dependencies
         id: dependency_install
         run: corepack pnpm install --frozen-lockfile --ignore-scripts
         env:
           NODE_AUTH_TOKEN: ${{ secrets.GH_PACKAGES_TOKEN }}
-
-      - name: Install Worker contract dependencies
-        id: worker_install
-        run: npm ci --prefix .contract/gallery-worker --ignore-scripts
 
       - name: Require a changeset for CRM API surface changes
         if: github.event_name == 'pull_request'
@@ -137,6 +127,46 @@ jobs:
           pnpm check
           pnpm check:packages
 
+      - name: Retired platform checkout handler stays absent
+        id: retired_checkout
+        run: test ! -f src/routes/api/platform/create-checkout/+server.ts
+
+  tests:
+    name: Tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    outputs:
+      worker_checkout: ${{ steps.worker_checkout.outcome }}
+      worker_install: ${{ steps.worker_install.outcome }}
+      tests: ${{ steps.tests.outcome }}
+    steps:
+      - *checkout
+      - *node
+      - *pnpm
+
+      # Use the real, reviewed peer implementation; never copy its response shapes.
+      - &worker_checkout
+        name: Check out pinned gallery and artwork Worker contracts
+        id: worker_checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: JessePomeroy/gallery-worker
+          ref: ${{ env.RELEASE_WORKER_REVISION }}
+          path: .contract/gallery-worker
+          token: ${{ secrets.GH_PACKAGES_TOKEN }}
+          persist-credentials: false
+
+      - *install
+
+      - name: Install Worker contract dependencies
+        id: worker_install
+        run: npm ci --prefix .contract/gallery-worker --ignore-scripts
+
+      # Tests and fixtures resolve $lib through the tsconfig that SvelteKit generates.
+      - &kit_sync
+        name: Generate the SvelteKit tsconfig
+        run: pnpm exec svelte-kit sync
+
       # Audit H41: run the full vitest suite on every PR / push so regressions
       # land in the status check, not in production.
       - name: Tests
@@ -147,9 +177,26 @@ jobs:
           pnpm test
           pnpm test:packages
 
-      - name: Retired platform checkout handler stays absent
-        id: retired_checkout
-        run: test ! -f src/routes/api/platform/create-checkout/+server.ts
+  build:
+    name: Build and E2E
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    # The pinned Playwright image supplies Chromium, Firefox, WebKit and their
+    # system libraries, so no run downloads packages from Ubuntu mirrors. It runs
+    # as the runner user (1001): Firefox refuses root with a foreign HOME, and
+    # the workspace stays owned by the same user. Bump the tag and digest with
+    # @playwright/test.
+    container: &playwright
+      image: mcr.microsoft.com/playwright:v1.59.1-noble@sha256:b0ab6f3cb99aa7803adbc14d9027ec1785fc6e433b97e134e0f8fe61683b6b53
+      options: --user 1001 --shm-size=1g --init
+    outputs:
+      build: ${{ steps.build.outcome }}
+      e2e: ${{ steps.e2e.outcome }}
+    steps:
+      - *checkout
+      - *node
+      - *pnpm
+      - *install
 
       - name: Build and enforce size budgets
         id: build
@@ -157,21 +204,95 @@ jobs:
           pnpm build
           pnpm check:build-budget | tee -a "$GITHUB_STEP_SUMMARY"
 
-      - name: Match Playwright to the container browsers
+      # The release record digests the client assets of this exact build.
+      - name: Hand the client assets to the release record
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: client-assets
+          path: .svelte-kit/output/client/
+          include-hidden-files: true
+          if-no-files-found: error
+          overwrite: true # A re-run of this job replaces its earlier attempt.
+          retention-days: 1
+
+      - &match_playwright
+        name: Match Playwright to the container browsers
         run: |
           v=$(node -p "require('@playwright/test/package.json').version")
           [ "$v" = 1.59.1 ] || { echo "::error::@playwright/test is $v; bump the CI container tag and digest to match"; exit 1; }
           node -e "const p=require('@playwright/test'),fs=require('fs');for(const b of ['chromium','firefox','webkit'])if(!fs.existsSync(p[b].executablePath()))throw new Error(b+' is missing from the CI image')"
 
-      - name: Component browser regressions
-        id: component_browser
-        run: |
-          pnpm test:handbook-capture
-          pnpm test:browser
+      - name: Handbook capture
+        run: pnpm test:handbook-capture
 
       - name: Browser and public server E2E
         id: e2e
         run: pnpm test:e2e
+
+      - name: Preserve failed browser diagnostics
+        if: failure() && steps.e2e.outcome == 'failure'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: playwright-failure-e2e
+          path: test-results/
+          retention-days: 7
+
+  # The slowest suite. Every shard keeps the configured two workers, so each test
+  # sees the same load as before; only the number of machines changes.
+  component_browser:
+    name: Component browser ${{ matrix.shard }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
+    container: *playwright
+    steps:
+      - *checkout
+      - *node
+      - *pnpm
+      - *install
+      - *match_playwright
+      - *kit_sync
+
+      - name: Component browser regressions
+        run: pnpm test:browser --shard=${{ matrix.shard }}/${{ strategy.job-total }}
+
+      - name: Preserve failed browser diagnostics
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: playwright-failure-component-${{ matrix.shard }}
+          path: test-results/
+          retention-days: 7
+
+  # Branch protection requires only this job, so shards can change freely. It must
+  # run even when a needed job fails: a skipped required job counts as passed.
+  ci:
+    if: always()
+    needs: [static, tests, build, component_browser]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Require every job to pass
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<<"$NEEDS"
+          jq -e 'all(.[]; .result == "success")' <<<"$NEEDS" >/dev/null
+
+      - *checkout
+      - *node
+      - *pnpm
+      - *worker_checkout
+      - *install
+
+      - name: Receive the tested client assets
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: client-assets
+          path: .svelte-kit/output/client/
 
       - name: Record the tested build
         id: release_record
@@ -181,16 +302,16 @@ jobs:
           RELEASE_WORKFLOW_PATH: .github/workflows/ci.yml
           RELEASE_HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
           RELEASE_CHECKS_JSON: >-
-            {"dependency_install":"${{ steps.dependency_install.outcome }}",
-            "worker_checkout":"${{ steps.worker_checkout.outcome }}",
-            "worker_install":"${{ steps.worker_install.outcome }}",
-            "lint":"${{ steps.lint.outcome }}",
-            "typecheck":"${{ steps.typecheck.outcome }}",
-            "tests":"${{ steps.tests.outcome }}",
-            "retired_checkout":"${{ steps.retired_checkout.outcome }}",
-            "build":"${{ steps.build.outcome }}",
-            "component_browser":"${{ steps.component_browser.outcome }}",
-            "e2e":"${{ steps.e2e.outcome }}"}
+            {"dependency_install":"${{ needs.static.outputs.dependency_install }}",
+            "worker_checkout":"${{ needs.tests.outputs.worker_checkout }}",
+            "worker_install":"${{ needs.tests.outputs.worker_install }}",
+            "lint":"${{ needs.static.outputs.lint }}",
+            "typecheck":"${{ needs.static.outputs.typecheck }}",
+            "tests":"${{ needs.tests.outputs.tests }}",
+            "retired_checkout":"${{ needs.static.outputs.retired_checkout }}",
+            "build":"${{ needs.build.outputs.build }}",
+            "component_browser":"${{ needs.component_browser.result }}",
+            "e2e":"${{ needs.build.outputs.e2e }}"}
         run: node scripts/release-record.mjs build
 
       - name: Preserve the immutable release record
@@ -211,11 +332,3 @@ jobs:
           ARTIFACT_DIGEST: ${{ steps.release_artifact.outputs.artifact-digest }}
         run: |
           printf 'Release record artifact: [%s](%s)\n\nArchive SHA-256: `%s`\n\nThis CI fixture build is not a deployment or capability observation.\n' "$ARTIFACT_ID" "$ARTIFACT_URL" "$ARTIFACT_DIGEST" >> "$GITHUB_STEP_SUMMARY"
-
-      - name: Preserve failed browser diagnostics
-        if: failure() && (steps.component_browser.outcome == 'failure' || steps.e2e.outcome == 'failure')
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: playwright-failure
-          path: test-results/
-          retention-days: 7
