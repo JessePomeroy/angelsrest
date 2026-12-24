@@ -105,7 +105,10 @@ pnpm test:browser invoice-verification.spec.ts --project=desktop --project=mobil
 
 The default browser matrix also includes mobile WebKit and a Firefox project
 covering selected desktop regressions. Install the matching browsers for the
-selected projects. The existing `pnpm test:browser:container` uses an already
+selected projects. `webkit-mobile` runs every test at phone size, so `mobile`
+(phone-sized Chromium) repeats only tests tagged `@phone-chrome`: those whose
+result can depend on Chromium's touch, size or rendering. Tests tagged
+`@desktop-only` check plain data or markup and skip WebKit too. The existing `pnpm test:browser:container` uses an already
 cached, version-matched Playwright image with `--pull=never` and `--network none`;
 it defaults to `webkit-mobile` unless projects are supplied. CI runs its
 browser jobs in the same image, pinned by digest, as the runner user, so they
@@ -142,8 +145,10 @@ new lesson; use a new gate only when the existing one cannot observe it.
 ## Profiling component browser cost
 
 Keep routine slice feedback local and focused, then run the complete matrix at
-the batch checkpoint. The fixture suite already shares one Vite server, runs
-tests in parallel with two workers, and prevents external browser requests.
+the batch checkpoint. The fixture suite is bundled once per run, in development
+mode so Svelte's extra checks still apply, then served by one Vite preview
+server. It runs tests in parallel with two workers and prevents external browser
+requests.
 Slow files can contain many distinct assertions, themes, modalities and browser
 engines; total file time alone does not establish redundant coverage.
 
@@ -181,3 +186,11 @@ case was mobile WebKit navigation after rotation (11.9s). Inspection retained
 the distinct modality, keyboard, tenant and motion assertions. This sample did
 not establish a safe coverage deletion or a validated scheduling improvement;
 the batch leaves browser tests, waits, worker count and CI configuration intact.
+
+The December 24, 2026 test purge decided differently, on evidence that the
+November sample lacked. Ten full runs on GitHub showed no flaky case. In 90 days
+of CI, three tests failed only in phone Chromium, and all three keep that run.
+Each test was read for what it asserts, and a text scan of its code had to agree
+before it lost a run. Every case that was dropped from phone Chromium still runs
+in desktop Chromium and, unless it is `@desktop-only`, in mobile WebKit. Page
+loads were the larger cost: the dev server sent about 180 files for each one.

@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 
 const product = "/?fixture=chrome&purchase=true&kind=product";
 
-test("phone navigation remains reachable after rotation on a scrolled product", async ({page, isMobile}) => {
+test("phone navigation remains reachable after rotation on a scrolled product", { tag: "@phone-chrome" }, async ({page, isMobile}) => {
  test.skip(!isMobile, "Phone rotation uses touch input");
  test.setTimeout(60000); // Software WebGL may need extra time to settle the open orbit.
  await page.setViewportSize({width:402,height:874});
@@ -24,7 +24,7 @@ test("phone navigation remains reachable after rotation on a scrolled product", 
  await expect(page.locator('.bottom-nav')).toBeInViewport();
 });
 
-test("purchase bar meets square bottom navigation under reduced motion", async ({page, isMobile}) => {
+test("purchase bar meets square bottom navigation under reduced motion", { tag: "@phone-chrome" }, async ({page, isMobile}) => {
  test.skip(!isMobile, "Mobile purchase controls");
  await page.setViewportSize({width:402,height:874});
  await page.emulateMedia({reducedMotion:"reduce"});
@@ -45,7 +45,7 @@ test("purchase bar meets square bottom navigation under reduced motion", async (
  await expect.poll(async()=>{const n=await nav.boundingBox(),b=await bar.boundingBox();return n&&b?Math.abs(n.y-(b.y+b.height)):Infinity;}).toBeLessThanOrEqual(1);
 });
 
-test("sphere and purchase controls occupy separate space across motion changes", async ({page,isMobile})=>{
+test("sphere and purchase controls occupy separate space across motion changes", { tag: "@phone-chrome" }, async ({page,isMobile})=>{
  test.skip(!isMobile,"Mobile purchase controls");
  await page.setViewportSize({width:402,height:874});
  await page.emulateMedia({reducedMotion:"no-preference"});
@@ -66,12 +66,12 @@ test("sphere and purchase controls occupy separate space across motion changes",
  await expect(bar).toHaveCSS('bottom','0px');
 });
 
-test("renderer load failure keeps bottom navigation flush with the purchase bar", async ({page,isMobile})=>{
+test("renderer load failure keeps bottom navigation flush with the purchase bar", { tag: "@phone-chrome" }, async ({page,isMobile})=>{
  test.skip(!isMobile,"Mobile renderer fallback");
  await page.setViewportSize({width:402,height:874});
  await page.emulateMedia({reducedMotion:"no-preference"});
  let blocked = false;
- await page.route('**/JellyNav.svelte*',route=>{ blocked = true; return route.abort(); });
+ await page.route('**/JellyNav*',route=>{ blocked = true; return route.abort(); });
  await page.goto(product);
  const nav=page.locator('.bottom-nav'),bar=page.locator('.sticky-bar');
  await expect.poll(()=>blocked).toBe(true);

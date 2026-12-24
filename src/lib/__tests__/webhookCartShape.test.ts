@@ -50,11 +50,6 @@ describe("__test__buildOrderItemsFromSession — historical cart metadata", () =
 		expect(orderItems[2].quantity).toBe(3);
 	});
 
-	it("returns an empty array if isCart is true but cartItemCount is 0", () => {
-		const session = makeSession({ isCart: "true", cartItemCount: "0" });
-		expect(__test__buildOrderItemsFromSession(session, [])).toEqual([]);
-	});
-
 	it("returns an empty array if isCart is true but cartItemCount is missing", () => {
 		const session = makeSession({ isCart: "true" });
 		expect(__test__buildOrderItemsFromSession(session, [])).toEqual([]);

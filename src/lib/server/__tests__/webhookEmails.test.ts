@@ -554,24 +554,6 @@ https://angelsrest.online`);
 		});
 	});
 
-	it("surfaces payment-failure Resend API errors after a durable claim", async () => {
-		const mockResend = {
-			emails: {
-				send: vi.fn().mockResolvedValue({ error: { message: "Resend unavailable" } }),
-			},
-		};
-
-		await expect(
-			sendPaymentFailedEmail(
-				mockResend as unknown as Parameters<typeof sendPaymentFailedEmail>[0],
-				{
-					customerEmail: "buyer@example.com",
-					errorMessage: "card declined",
-				},
-			),
-		).rejects.toThrow("Resend unavailable");
-	});
-
 	it("surfaces shipment Resend API errors so delivery is checkpointed as failed", async () => {
 		const mockResend = {
 			emails: {

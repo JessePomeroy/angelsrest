@@ -16,7 +16,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 for (const deniedStorage of [false, true]) {
-	test(`public and actual Admin controls share theme across remounts (${deniedStorage ? "denied" : "saved"} storage)`, async ({ page }) => {
+	test(`public and actual Admin controls share theme across remounts (${deniedStorage ? "denied" : "saved"} storage)`, { tag: "@phone-chrome" }, async ({ page }) => {
 		const errors: string[] = [];
 		page.on("pageerror", (error) => errors.push(error.message));
 		await page.emulateMedia({ colorScheme: "light" });
