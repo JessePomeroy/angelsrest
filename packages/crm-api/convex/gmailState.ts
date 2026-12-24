@@ -153,6 +153,16 @@ export const acquire = internalMutation({
 		return m;
 	},
 });
+function checkPage(
+	m: Doc<"gmailMailboxes">,
+	a: { kind: "history" | "resync"; done: boolean; nextPageToken?: string; endHistoryId: string },
+) {
+	if ((a.nextPageToken?.length ?? 0) > 2048 || a.done === Boolean(a.nextPageToken))
+		throw new Error("Invalid history page");
+	decimalId(a.endHistoryId);
+	if (a.kind === "history" && compareHistory(a.endHistoryId, m.cursor) < 0)
+		throw new Error("History moved backwards");
+}
 export const stagePage = internalMutation({
 	args: {
 		mailboxId: v.id("gmailMailboxes"),
@@ -166,16 +176,8 @@ export const stagePage = internalMutation({
 	},
 	handler: async (ctx, a) => {
 		const m = await leased(ctx, a.mailboxId, a.lease);
-		if (
-			m.pending ||
-			a.refs.length > 2000 ||
-			(a.nextPageToken?.length ?? 0) > 2048 ||
-			a.done === Boolean(a.nextPageToken)
-		)
-			throw new Error("Invalid history page");
-		decimalId(a.endHistoryId);
-		if (a.kind === "history" && compareHistory(a.endHistoryId, m.cursor) < 0)
-			throw new Error("History moved backwards");
+		if (m.pending || a.refs.length > 2000) throw new Error("Invalid history page");
+		checkPage(m, a);
 		for (const ref of a.refs) {
 			providerId(ref.id);
 			providerId(ref.threadId);
@@ -191,6 +193,35 @@ export const stagePage = internalMutation({
 				conversationId: a.conversationId,
 			},
 		});
+	},
+});
+/**
+ * Completes a run whose only history page was empty: the end state of stagePage, commitBatch
+ * and release in one write, so the mailbox never looks pending. Returns false, changing
+ * nothing, when the current row has recovery work that needs the full path.
+ */
+export const finishEmptySync = internalMutation({
+	args: {
+		mailboxId: v.id("gmailMailboxes"),
+		lease: v.string(),
+		nextPageToken: v.optional(v.string()),
+		done: v.boolean(),
+		endHistoryId: v.string(),
+	},
+	handler: async (ctx, a) => {
+		const m = await leased(ctx, a.mailboxId, a.lease);
+		if (m.pending || m.resync || m.pageToken || m.forceRecovery) return false;
+		checkPage(m, { ...a, kind: "history" });
+		if (!a.done) return false;
+		await ctx.db.patch(m._id, {
+			cursor: a.endHistoryId,
+			catchingUp: undefined,
+			lastSyncAt: Date.now(),
+			syncError: undefined,
+			lease: undefined,
+			leaseExpiresAt: undefined,
+		});
+		return true;
 	},
 });
 export const knownThreads = internalQuery({

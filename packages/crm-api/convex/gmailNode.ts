@@ -61,6 +61,7 @@ async function syncMailbox(ctx: ActionCtx, mailboxId: Id<"gmailMailboxes">): Pro
 	);
 	if (!acquired) return false;
 	let more = false;
+	let released = false;
 	try {
 		const gmail = gmailClient(await access(acquired));
 		if (acquired.forceRecovery) {
@@ -126,6 +127,16 @@ async function syncMailbox(ctx: ActionCtx, mailboxId: Id<"gmailMailboxes">): Pro
 						...(acquired.pageToken ? { pageToken: acquired.pageToken } : {}),
 					});
 					const page = historyPage(await gmail(`/history?${params}`));
+					if (page.done && !page.refs.length && !acquired.pageToken) {
+						released = await ctx.runMutation(internal.gmailState.finishEmptySync, {
+							mailboxId,
+							lease,
+							nextPageToken: page.nextPageToken,
+							done: page.done,
+							endHistoryId: page.endHistoryId,
+						});
+						if (released) return true;
+					}
 					await ctx.runMutation(internal.gmailState.stagePage, {
 						mailboxId,
 						lease,
@@ -201,7 +212,7 @@ async function syncMailbox(ctx: ActionCtx, mailboxId: Id<"gmailMailboxes">): Pro
 		});
 		return false;
 	} finally {
-		await ctx.runMutation(internal.gmailState.release, { mailboxId, lease, more });
+		if (!released) await ctx.runMutation(internal.gmailState.release, { mailboxId, lease, more });
 	}
 }
 export const sync = internalAction({
