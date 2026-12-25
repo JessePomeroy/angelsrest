@@ -15,16 +15,19 @@ test("gallery fetches a new metadata page only when requested and retries withou
 });
 
 test("lightbox crosses page boundaries and a late response does not reopen a closed lightbox", async ({ page }) => {
-	await page.goto("/?fixture=delivery-downloads&count=110&paged&slow-pages");
+	await page.goto("/?fixture=delivery-downloads&count=110&paged&hold-pages");
 	await page.getByRole("button", { name: "View item 48 of 110", exact: true }).click();
 	await page.getByRole("button", { name: "Next image", exact: true }).click();
+	await expect.poll(() => page.evaluate(() => Reflect.get(window, "galleryFixture").heldPages)).toBe(1);
+	await page.evaluate(() => Reflect.get(window, "galleryFixture").releasePage());
 	await expect(page.locator(".lightbox-counter")).toHaveText("49 / 110");
 	await page.getByRole("button", { name: "Close lightbox", exact: true }).click();
 	await page.reload();
 	await page.getByRole("button", { name: "View item 48 of 110", exact: true }).click();
 	await page.getByRole("button", { name: "Next image", exact: true }).click();
+	await expect.poll(() => page.evaluate(() => Reflect.get(window, "galleryFixture").heldPages)).toBe(1);
 	await page.getByRole("button", { name: "Close lightbox", exact: true }).click();
-	await page.waitForTimeout(600);
+	await page.evaluate(() => Reflect.get(window, "galleryFixture").releasePage());
 	await expect(page.locator(".lightbox")).toHaveCount(0);
 });
 

@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { applyCapabilityResponsePrivacy } from "../../src/lib/server/capabilityResponsePrivacy";
-test("mixed refund previews the print-only fee and submits the confirmed allocation", async ({ page }) => {
+test("mixed refund previews the print-only fee and submits the confirmed allocation", { tag: "@phone-chrome" }, async ({ page }) => {
 	const errors: string[] = []; page.on("pageerror", error => errors.push(error.message));
 	const headers = new Headers();
 	applyCapabilityResponsePrivacy(headers, "/portal/refunds/studio.example.invalid");
@@ -38,7 +38,7 @@ test("pending operation offers a status check rather than another refund", async
 	await page.getByRole("button", { name: "Check and continue refund" }).click();
 	await expect(page.getByRole("heading", { name: "Status checked locally" })).toBeVisible();
 });
-for (const phase of ["disabled", "complete", "attention", "error"]) test(`${phase} state is readable`, async ({ page }) => {
+for (const phase of ["disabled", "complete", "attention", "error"]) test(`${phase} state is readable`, { tag: "@phone-chrome" }, async ({ page }) => {
 	await page.goto(`/?fixture=client-print-refunds&phase=${phase}`);
 	await expect(page.getByRole("heading", { name: "Print refunds", exact: true })).toBeVisible();
 	expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);

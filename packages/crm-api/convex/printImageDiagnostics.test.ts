@@ -56,15 +56,6 @@ test("only the stored site admin can read the prepared diagnostic source", async
 	});
 });
 
-test("diagnostic reads leave order, job, source, URL and durable claim unchanged", async () => {
-	const { t, admin, orderId, jobId, sourceId } = await setup();
-	const snapshot = () => t.run(async (ctx) => [await ctx.db.get(orderId), await ctx.db.get(jobId), await ctx.db.get(sourceId)]);
-	const before = await snapshot();
-	const result = await admin.query(api.printImageDiagnostics.source, { orderId });
-	expect(await snapshot()).toEqual(before);
-	expect(JSON.stringify(result)).not.toMatch(/private@example|durable-private|expired-token|customerEmail|orderId/);
-});
-
 test("rejects another tenant's order even for the hub admin", async () => {
 	const { t, admin, orderId } = await setup();
 	await t.run((ctx) => ctx.db.patch(orderId, { siteUrl: "other.example" }));

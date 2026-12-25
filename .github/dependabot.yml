@@ -3,6 +3,7 @@
 
 version: 2
 
+# npm updates also need the `registry=` line in .npmrc; the reason is explained there.
 registries:
   github-packages:
     type: npm-registry

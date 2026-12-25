@@ -23,7 +23,7 @@ test("shared confirmation keeps verification fields and native POST submission",
 	expect(body.get("session_id")).toBe("cs_fixture");
 });
 
-test("confirmation handles physical, digital and missing details", async ({ page }) => {
+test("confirmation handles physical, digital and missing details", { tag: "@desktop-only" }, async ({ page }) => {
 	await page.goto("/?fixture=checkout-css&kind=physical");
 	await expect(page.getByText("Fixture Buyer", { exact: true })).toBeVisible();
 	await expect(page.getByText("Studio 2", { exact: true })).toBeVisible();

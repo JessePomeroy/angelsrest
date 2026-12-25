@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-test("fractional invoice displays the same rounded line, subtotal and tax amounts as checkout", async ({ page }) => {
+test("fractional invoice displays the same rounded line, subtotal and tax amounts as checkout", { tag: "@desktop-only" }, async ({ page }) => {
   const errors: string[] = [];
   page.on("pageerror", error => errors.push(error.message));
   await page.goto("/?fixture=portal-css&kind=fractional");
@@ -13,7 +13,7 @@ test("fractional invoice displays the same rounded line, subtotal and tax amount
   expect(errors).toEqual([]);
 });
 
-test("invalid historical invoice stays readable and cannot initiate payment", async ({ page }) => {
+test("invalid historical invoice stays readable and cannot initiate payment", { tag: "@desktop-only" }, async ({ page }) => {
   const errors: string[] = [];
   page.on("pageerror", error => errors.push(error.message));
   await page.goto("/?fixture=portal-css&kind=invalid-invoice");
