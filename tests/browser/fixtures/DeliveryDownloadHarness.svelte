@@ -14,6 +14,7 @@ const video = params.has("video");
 const portraitPreview = params.has("portrait")
  ? "data:image/svg+xml," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="480" height="960"><rect width="480" height="960" fill="#74828f"/></svg>')
  : null;
+const previewServer = params.get("previews");
 const completeData = {
  ...deliveryData,
  accessGrant: "fixture-grant",
@@ -25,7 +26,9 @@ const completeData = {
   filename: filename ?? image.filename,
   canPreview: !raw,
   fileLabel: raw ? filename?.split(".").at(-1)?.toUpperCase() ?? "RAW" : video ? "MP4" : image.fileLabel,
-  previewUrl: video
+  previewUrl: previewServer
+   ? `${previewServer}/${index + 1}.svg`
+   : video
    ? `https://gallery-worker.thinkingofview.workers.dev/image/fixture-${index}.mp4?token=fixture-token`
    : portraitPreview ?? image.previewUrl,
   isVideo: video,
@@ -85,6 +88,11 @@ onDestroy(configureGalleryPages(async (args) => {
 	if (params.has("fail-page-once") && !failedOnce) { failedOnce = true; throw new Error("Synthetic page failure"); }
 	const offset = Number(args.cursor ?? 0);
 	const selection = args.selection;
+	// Current backend: small favorites and selected sets arrive in one call. The default paging is the earlier one.
+	if (params.has("one-call-selections") && args.cursor === null && selection && selection.kind !== "all") return {
+		page: completeData.images.filter((image) => selection.kind === "selected" ? selection.ids.includes(image._id) : image.isFavorite),
+		isDone: true, continueCursor: "", totalCount: completeData.images.length, previewSources: [],
+	};
 	return { page: completeData.images.slice(offset, offset + 48).filter((image) => !selection || (selection.kind === "all"
 		? !selection.excludedIds.includes(image._id) : selection.kind === "selected" ? selection.ids.includes(image._id) : image.isFavorite)),
 		isDone: offset + 48 >= completeData.images.length, continueCursor: String(offset + 48),
