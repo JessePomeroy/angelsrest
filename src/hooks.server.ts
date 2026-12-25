@@ -13,7 +13,7 @@ import type { Handle, HandleServerError } from "@sveltejs/kit";
 import { env } from "$env/dynamic/private";
 import { getContentSecurityPolicy } from "$lib/config/securityPolicy";
 import { applyCapabilityResponsePrivacy } from "$lib/server/capabilityResponsePrivacy";
-import { flushErrorReports, reportError, withRequestReporting } from "$lib/server/errorReporting";
+import { finishErrorReports, reportError, withRequestReporting } from "$lib/server/errorReporting";
 import { applyPublicPageCache } from "$lib/server/publicPageCache";
 import { isStagingEnvironment } from "$lib/server/runtimeConfig";
 
@@ -94,13 +94,17 @@ function isExpectedClientError(input: Parameters<HandleServerError>[0]): boolean
 
 export const handleError: HandleServerError = async (input) => {
 	if (!isExpectedClientError(input)) {
-		reportError(input.error, {
-			mechanism: {
-				type: "auto.function.sveltekit.handle_error",
-				handled: false,
+		reportError(
+			input.error,
+			{
+				mechanism: {
+					type: "auto.function.sveltekit.handle_error",
+					handled: false,
+				},
 			},
-		});
-		await flushErrorReports(2000);
+			input.event.request,
+		);
+		await finishErrorReports();
 	}
 
 	if (input.error instanceof Error) {

@@ -12,14 +12,22 @@ interface SentEvent {
 	tags: Record<string, string>;
 	extra?: Record<string, unknown>;
 	contexts: Record<string, Record<string, unknown>>;
-	request?: { url: string; method: string; headers: Record<string, string> };
+	request?: {
+		url: string;
+		method: string;
+		query_string?: string;
+		headers: Record<string, string>;
+	};
 	breadcrumbs?: { category: string; message?: string; data?: Record<string, unknown> }[];
 	exception: { values: { type: string; value: string; mechanism: Record<string, unknown> }[] };
 }
 
 let ingest: Server;
-let respond: boolean;
+/** How the ingest server answers; 0 leaves the request hanging. */
+let answer: number;
 let received: string[];
+/** What the module writes with `console.error`, which it wraps itself. */
+const logged = vi.fn();
 
 /** Events the local ingest server has received, in order of arrival. */
 function events(): SentEvent[] {
@@ -52,29 +60,33 @@ beforeAll(async () => {
 }, 60_000);
 
 beforeEach(async () => {
-	respond = true;
+	answer = 200;
 	received = [];
 	ingest = createServer((request, response) => {
 		const chunks: Buffer[] = [];
 		request.on("data", (chunk) => chunks.push(chunk));
 		request.on("end", () => {
-			if (!respond) return;
+			if (!answer) return;
 			const body = Buffer.concat(chunks);
 			received.push(
 				(request.headers["content-encoding"] === "gzip" ? gunzipSync(body) : body).toString(),
 			);
+			response.statusCode = answer;
 			response.end("{}");
 		});
 	});
 	await new Promise<void>((resolve) => ingest.listen(0, "127.0.0.1", resolve));
 	const { port } = ingest.address() as AddressInfo;
 	vi.stubEnv("PUBLIC_SENTRY_DSN", `http://0123456789abcdef0123456789abcdef@127.0.0.1:${port}/1`);
-	vi.spyOn(console, "error").mockImplementation(() => {});
+	logged.mockReset();
+	vi.stubGlobal("console", { ...console, log: vi.fn(), warn: vi.fn(), error: logged });
 });
 
 afterEach(() => {
 	vi.doUnmock("@sentry/node");
+	vi.useRealTimers();
 	vi.unstubAllEnvs();
+	vi.unstubAllGlobals();
 	vi.restoreAllMocks();
 	ingest.closeAllConnections();
 	ingest.close();
@@ -95,7 +107,7 @@ describe("lazy Sentry loading", () => {
 	it("loads the SDK once, on the first report", async () => {
 		const loaded = vi.fn();
 		const sentry = {
-			init: vi.fn(),
+			init: vi.fn(() => ({ getTransport: () => ({}), on: vi.fn() })),
 			getDefaultIntegrationsWithoutPerformance: () => [],
 			withIsolationScope: (work: (scope: unknown) => void) => work({ addEventProcessor: vi.fn() }),
 			captureException: vi.fn(),
@@ -107,16 +119,15 @@ describe("lazy Sentry loading", () => {
 		});
 		const { flushErrorReports, reportError, withRequestReporting } = await coldStart();
 		await withRequestReporting(get("/about"), "/about", async () => "page");
-		await expect(flushErrorReports()).resolves.toBe(true);
+		await flushErrorReports();
 		expect(loaded).not.toHaveBeenCalled();
 
 		reportError(new Error("first"));
 		reportError(new Error("second"));
-		await flushErrorReports(1234);
+		await flushErrorReports();
 		expect(loaded).toHaveBeenCalledOnce();
 		expect(sentry.init).toHaveBeenCalledOnce();
 		expect(sentry.captureException).toHaveBeenCalledTimes(2);
-		expect(sentry.flush).toHaveBeenLastCalledWith(1234);
 	});
 
 	it("does nothing without a DSN", async () => {
@@ -126,25 +137,47 @@ describe("lazy Sentry loading", () => {
 		const on = vi.spyOn(process, "on");
 		const reporting = await coldStart();
 		reporting.startErrorReporting();
-		const result = reporting.withRequestReporting(get("/about"), "/about", () => {
+		const result = await reporting.withRequestReporting(get("/about"), "/about", () => {
 			reporting.addReportBreadcrumb({ message: "step" });
 			reporting.reportError(new Error("ignored"));
 			return "page";
 		});
 		expect(result).toBe("page");
-		await expect(reporting.flushErrorReports()).resolves.toBe(true);
+		await reporting.flushErrorReports();
 		expect(on).not.toHaveBeenCalled();
 		expect(loaded).not.toHaveBeenCalled();
 	});
 
-	it("survives an SDK that cannot load", async () => {
+	it("logs the original error when the SDK cannot load", async () => {
 		vi.doMock("@sentry/node", () => {
 			throw new Error("missing module");
 		});
 		const { flushErrorReports, reportError } = await coldStart();
-		expect(() => reportError(new Error("lost"))).not.toThrow();
-		await expect(flushErrorReports()).resolves.toBe(true);
-		expect(console.error).toHaveBeenCalledWith("Sentry SDK failed to load", expect.any(Error));
+		const first = new Error("lost");
+		const second = new Error("lost too");
+		reportError(first);
+		reportError(second);
+		await flushErrorReports();
+		for (const error of [first, second]) {
+			expect(logged).toHaveBeenCalledWith(
+				"Could not report an error to Sentry:",
+				error,
+				expect.any(Error),
+			);
+		}
+	});
+
+	it("logs the original error when the DSN is unusable", async () => {
+		vi.stubEnv("PUBLIC_SENTRY_DSN", "not a dsn");
+		const { flushErrorReports, reportError } = await coldStart();
+		const error = new Error("nowhere to go");
+		reportError(error);
+		await flushErrorReports();
+		expect(logged).toHaveBeenCalledWith(
+			"Could not report an error to Sentry:",
+			error,
+			expect.any(Error),
+		);
 	});
 });
 
@@ -161,7 +194,7 @@ describe("delivered events", () => {
 			"sentry-trace": "0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-0",
 		});
 		const before = Date.now() / 1000;
-		withRequestReporting(request, "/delivery/[token]", () => {
+		await withRequestReporting(request, "/delivery/[token]", () => {
 			addReportBreadcrumb({ category: "webhook", message: "opened /delivery/SECRET7" });
 			reportError(new Error("load failed"), {
 				tags: { stage: "webhook" },
@@ -172,7 +205,7 @@ describe("delivered events", () => {
 			addReportBreadcrumb({ message: "after the error" });
 		});
 		const reportedBy = Date.now() / 1000;
-		await expect(flushErrorReports()).resolves.toBe(true);
+		await flushErrorReports();
 
 		const event = eventFor("load failed");
 		expect(event).toMatchObject({
@@ -195,6 +228,7 @@ describe("delivered events", () => {
 			request: {
 				method: "GET",
 				url: "https://angelsrest.online/delivery/[redacted]?token=[redacted]",
+				query_string: "?token=[redacted]",
 				headers: {
 					"user-agent": "test-agent",
 					referer: "https://angelsrest.online/portal/[redacted]",
@@ -292,35 +326,128 @@ describe("delivered events", () => {
 		]);
 	});
 
-	it("stops waiting for an ingest host that never answers", async () => {
-		respond = false;
+	it("logs an error that Sentry refuses", async () => {
+		answer = 429;
 		const { flushErrorReports, reportError } = await coldStart();
-		reportError(new Error("unheard"));
-		await flushErrorReports(1);
-		await expect(flushErrorReports(50)).resolves.toBe(false);
+		reportError(new Error("over quota"));
+		await flushErrorReports();
+		await vi.waitFor(() =>
+			expect(logged).toHaveBeenCalledWith("Sentry did not accept an error report:", 429, [
+				"Error: over quota",
+			]),
+		);
+	});
+});
+
+describe("the response and its reports", () => {
+	/** What Vercel's runtime provides: `@vercel/node` 44 defines this exact shape. */
+	function vercelRequestContext() {
+		const waitUntil = vi.fn((_: Promise<unknown>) => {});
+		Object.defineProperty(globalThis, Symbol.for("@vercel/request-context"), {
+			configurable: true,
+			value: { get: () => ({ waitUntil }) },
+		});
+		return waitUntil;
+	}
+
+	afterEach(() => {
+		Reflect.deleteProperty(globalThis, Symbol.for("@vercel/request-context"));
 	});
 
-	it("counts loading the SDK towards the wait", async () => {
+	it("does not load the SDK, or wait for it, while a visitor waits for a response", async () => {
+		const waitUntil = vercelRequestContext();
+		const loading = vi.fn(() => new Promise(() => {}));
+		vi.doMock("@sentry/node", loading);
+		const { finishErrorReports, reportError, withRequestReporting } = await coldStart();
+		const neighbour = withRequestReporting(get("/about"), "/about", async () => {
+			await new Promise((resolve) => setTimeout(resolve, 200));
+			expect(loading).not.toHaveBeenCalled();
+			return "page";
+		});
+		const failing = withRequestReporting(get("/shop"), "/shop", async () => {
+			reportError(new Error("load failed"));
+			await finishErrorReports();
+			return "error page";
+		});
+		await expect(failing).resolves.toBe("error page");
+		expect(waitUntil).toHaveBeenCalledOnce();
+		await expect(neighbour).resolves.toBe("page");
+		expect(loading).not.toHaveBeenCalled();
+		await vi.waitFor(() => expect(loading).toHaveBeenCalledOnce());
+	});
+
+	it("does not let a long request hold a report back", async () => {
+		vercelRequestContext();
+		const { reportError, withRequestReporting } = await coldStart();
+		await withRequestReporting(get("/shop"), "/shop", async () => {
+			reportError(new Error("early"));
+			await vi.waitFor(() => eventFor("early"), { timeout: 4_000 });
+		});
+	});
+
+	it("keeps the function running until the report is sent", async () => {
+		const waitUntil = vercelRequestContext();
+		const { reportError, withRequestReporting } = await coldStart();
+		await withRequestReporting(get("/shop"), "/shop", () => reportError(new Error("kept")));
+		expect(events()).toHaveLength(0);
+		await waitUntil.mock.calls[0]?.[0];
+		expect(eventFor("kept").tags.route).toBe("/shop");
+	});
+
+	it("sends the report before the response when nothing keeps the function running", async () => {
+		const { reportError, withRequestReporting } = await coldStart();
+		await withRequestReporting(get("/shop"), "/shop", () => reportError(new Error("sent first")));
+		expect(eventFor("sent first").tags.route).toBe("/shop");
+	});
+
+	it("holds the response for two seconds at most when Sentry never answers", async () => {
+		answer = 0;
+		const { reportError, withRequestReporting } = await coldStart();
+		const started = performance.now();
+		await withRequestReporting(get("/shop"), "/shop", () => reportError(new Error("unheard")));
+		expect(performance.now() - started).toBeGreaterThan(1900);
+		expect(logged).toHaveBeenCalledWith("1 error report(s) not sent to Sentry after 2000 ms");
+	}, 4_000);
+
+	it("does not wait for an SDK that never loads", async () => {
 		vi.doMock("@sentry/node", () => new Promise(() => {}));
-		const { flushErrorReports, reportError } = await coldStart();
-		reportError(new Error("still loading"));
-		await expect(flushErrorReports(50)).resolves.toBe(false);
+		const { reportError, withRequestReporting } = await coldStart();
+		vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+		const answered = vi.fn();
+		void withRequestReporting(get("/shop"), "/shop", () => reportError(new Error("unheard"))).then(
+			answered,
+		);
+		await vi.advanceTimersByTimeAsync(2_900);
+		expect(answered).not.toHaveBeenCalled();
+		await vi.advanceTimersByTimeAsync(200);
+		expect(answered).toHaveBeenCalled();
+		expect(logged).toHaveBeenCalledWith("The Sentry SDK did not load; 1 error report(s) not sent");
 	});
 
-	it("asks Vercel to keep the function alive until the report is sent", async () => {
-		const waitUntil = vi.fn();
-		const key = Symbol.for("@vercel/request-context");
-		const vercel = globalThis as { [key: symbol]: unknown };
-		vercel[key] = { get: () => ({ waitUntil }) };
-		try {
-			const { reportError } = await coldStart();
-			reportError(new Error("after the response"));
-			expect(waitUntil).toHaveBeenCalledOnce();
-			await waitUntil.mock.calls[0]?.[0];
-			expect(eventFor("after the response").level).toBe("error");
-		} finally {
-			delete vercel[key];
-		}
+	it("carries a background error with the next request to finish", async () => {
+		const { reportError, withRequestReporting } = await coldStart();
+		reportError(new Error("from a timer"));
+		const waitUntil = vercelRequestContext();
+		await withRequestReporting(get("/shop"), "/shop", () => {});
+		await waitUntil.mock.calls[0]?.[0];
+		expect(eventFor("from a timer").tags).toEqual({ site: "angelsrest" });
+	});
+
+	it("knows the request when a hook throws outside its async context", async () => {
+		const { finishErrorReports, reportError, withRequestReporting, addReportBreadcrumb } =
+			await coldStart();
+		const request = get("/shop");
+		await expect(
+			withRequestReporting(request, "/shop", () => {
+				addReportBreadcrumb({ message: "hook started" });
+				throw new Error("hook failed");
+			}),
+		).rejects.toThrow("hook failed");
+		reportError(new Error("hook failed"), {}, request);
+		await finishErrorReports();
+		const event = eventFor("hook failed");
+		expect(event.tags.route).toBe("/shop");
+		expect(event.breadcrumbs?.map(({ message }) => message)).toEqual(["hook started"]);
 	});
 });
 
@@ -340,9 +467,10 @@ describe("process-level handlers", () => {
 	it("reports an unhandled rejection without exiting", async () => {
 		const exit = vi.spyOn(process, "exit").mockReturnValue(undefined as never);
 		const { flushErrorReports, handle, withRequestReporting } = await installedHandlers();
-		withRequestReporting(get("/shop"), "/shop", () =>
-			handle("unhandledRejection", new Error("nobody caught this")),
-		);
+		await withRequestReporting(get("/shop"), "/shop", () => {
+			console.log("adding %s", "a print");
+			handle("unhandledRejection", new Error("nobody caught this"));
+		});
 		handle("unhandledRejection", new DOMException("client went away", "AbortError"));
 		await flushErrorReports();
 		expect(events()).toHaveLength(1);
@@ -350,6 +478,7 @@ describe("process-level handlers", () => {
 			level: "error",
 			tags: { route: "/shop" },
 			extra: { unhandledPromiseRejection: true },
+			breadcrumbs: [{ category: "console", level: "log", message: "adding a print" }],
 		});
 		expect(exit).not.toHaveBeenCalled();
 	});
@@ -366,5 +495,17 @@ describe("process-level handlers", () => {
 		listeners.mockReturnValue([]);
 		handle("uncaughtException", new Error("again"));
 		await vi.waitFor(() => expect(exit).toHaveBeenCalledWith(1));
+	});
+
+	it("exits within two seconds when Sentry never answers", async () => {
+		answer = 0;
+		const exit = vi.spyOn(process, "exit").mockReturnValue(undefined as never);
+		vi.spyOn(process, "listeners").mockReturnValue([]);
+		const { handle } = await installedHandlers();
+		const error = new Error("fatal");
+		handle("uncaughtException", error);
+		expect(logged).toHaveBeenCalledWith(error);
+		expect(exit).not.toHaveBeenCalled();
+		await vi.waitFor(() => expect(exit).toHaveBeenCalledWith(1), { timeout: 2_500 });
 	});
 });
