@@ -4,7 +4,7 @@ const product = "/?fixture=chrome&purchase=true&kind=product";
 
 test("phone navigation remains reachable after rotation on a scrolled product", { tag: "@phone-chrome" }, async ({page, isMobile}) => {
  test.skip(!isMobile, "Phone rotation uses touch input");
- test.setTimeout(60000); // Software WebGL may need extra time to settle the open orbit.
+ test.setTimeout(90000); // The open orbit needs 16 drawn frames, and software WebGL can take seconds for each.
  await page.setViewportSize({width:402,height:874});
  await page.emulateMedia({reducedMotion:"no-preference"});
  await page.goto(product);
@@ -14,7 +14,7 @@ test("phone navigation remains reachable after rotation on a scrolled product", 
  await page.setViewportSize({width:874,height:402});
  await expect(sphere).toBeInViewport();
  await sphere.tap();
- await expect.poll(()=>page.locator("#water-nav-links").evaluate(e=>Number(getComputedStyle(e).opacity)), {timeout:15000}).toBeGreaterThan(0.99);
+ await expect.poll(()=>page.locator("#water-nav-links").evaluate(e=>Number(getComputedStyle(e).opacity)), {timeout:60000}).toBeGreaterThan(0.99);
  const nav=page.getByRole("navigation",{name:"Mobile navigation"});
  // Chromium may report 0.9999997 for an entirely visible transformed link.
  // Allow only floating-point noise, far below a pixel of clipping.

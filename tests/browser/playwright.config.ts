@@ -38,6 +38,8 @@ export default defineConfig({
 		// webkit-mobile runs every test at phone size. Only tests that also depend on Chromium's
 		// touch, size or rendering repeat here; tests of plain data and markup need one engine.
 		{ name: "mobile", grep: /@phone-chrome/, use: { ...devices["Pixel 7"] } },
-		{ name: "webkit-mobile", grepInvert: /@desktop-only/, use: { ...devices["iPhone 13"] } },
+		// WebKit draws in software here. At the phone's triple density the floating navigation got
+		// less than one frame a second, too slow to finish opening. "mobile" still uses a dense screen.
+		{ name: "webkit-mobile", grepInvert: /@desktop-only/, use: { ...devices["iPhone 13"], deviceScaleFactor: 1 } },
 	],
 });
