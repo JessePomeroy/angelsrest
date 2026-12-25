@@ -170,10 +170,12 @@ let resolvingDownload = $state(false);
 let readyDownload = $state.raw<{ images: typeof data.images; name: string; message: string } | null>(null);
 async function downloadSelection(selection: ImageSelection, message: string, name = data.gallery.name) {
 	if (resolvingDownload || downloads.downloading) return;
-	if (!collection.hasMore && images.length === totalCount) {
-		const rows = images.filter((image) => selection.kind === "all" ? !selection.excludedIds.includes(image._id)
-			: selection.kind === "selected" ? selection.ids.includes(image._id) : image.isFavorite);
-		return downloads.downloadImages(rows, message, name);
+	const ids = new Set(selection.kind === "all" ? selection.excludedIds : selection.kind === "selected" ? selection.ids : []);
+	const loadedRows = images.filter((image) => selection.kind === "all" ? !ids.has(image._id)
+		: selection.kind === "selected" ? ids.has(image._id) : image.isFavorite);
+	if ((!collection.hasMore && images.length === totalCount) || (selection.kind === "selected" && loadedRows.length === ids.size)) {
+		readyDownload = null;
+		return downloads.downloadImages(loadedRows, message, name);
 	}
 	const current = generation;
 	const request = ++downloadGeneration;

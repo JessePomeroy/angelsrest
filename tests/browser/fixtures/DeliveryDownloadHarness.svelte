@@ -85,6 +85,11 @@ onDestroy(configureGalleryPages(async (args) => {
 	if (params.has("fail-page-once") && !failedOnce) { failedOnce = true; throw new Error("Synthetic page failure"); }
 	const offset = Number(args.cursor ?? 0);
 	const selection = args.selection;
+	// Current backend: small favorites and selected sets arrive in one call. The default paging is the earlier one.
+	if (params.has("one-call-selections") && args.cursor === null && selection && selection.kind !== "all") return {
+		page: completeData.images.filter((image) => selection.kind === "selected" ? selection.ids.includes(image._id) : image.isFavorite),
+		isDone: true, continueCursor: "", totalCount: completeData.images.length, previewSources: [],
+	};
 	return { page: completeData.images.slice(offset, offset + 48).filter((image) => !selection || (selection.kind === "all"
 		? !selection.excludedIds.includes(image._id) : selection.kind === "selected" ? selection.ids.includes(image._id) : image.isFavorite)),
 		isDone: offset + 48 >= completeData.images.length, continueCursor: String(offset + 48),
