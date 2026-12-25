@@ -36,13 +36,15 @@ test("large delivery galleries mount 48 items and retain whole-gallery selection
 	await expect(page.getByText("Showing 96 of 2000")).toBeVisible();
 });
 
-test("mobile navigation defers its renderer and budgets visible idle draws", async ({ page, isMobile }) => {
+test("mobile navigation defers its renderer and budgets visible idle draws without a worker canvas", async ({ page, isMobile }) => {
 	test.skip(!isMobile);
 	test.setTimeout(45_000);
 	await page.emulateMedia({ reducedMotion: "no-preference" });
 	const surfaceRequests: string[] = [];
 	page.on("request", request => { if (request.url().includes("jelly-nav/surface")) surfaceRequests.push(request.url()); });
 	await page.addInitScript(() => {
+		// Browsers that cannot hand the water to a worker keep drawing it on the page.
+		Reflect.deleteProperty(HTMLCanvasElement.prototype, "transferControlToOffscreen");
 		let draws = 0;
 		Object.defineProperty(window, "navDraws", { get: () => draws });
 		for (const prototype of [WebGLRenderingContext.prototype, WebGL2RenderingContext.prototype]) {

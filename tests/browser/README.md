@@ -75,5 +75,10 @@ components with controlled animation frames and observed WebGL calls, including
 initial/live reduced-motion preference, setup failure cleanup, and late image
 callbacks after unmount. These checks establish scheduling/resource ownership;
 they do not measure frame rate or GPU power on physical mobile devices.
+The controlled grain tests cover the page's own renderer, which browsers without
+WebGL in workers use; add `&worker` to exercise the worker. `navigation-idle.spec.ts`
+pins the idle budget: a resting mobile page schedules no animation frames, also
+while a lazy image is pending, when Chromium runs a page frame for every change of
+an animated transform.
 
 S08 adds an actual root-layout fixture with analytics transport disabled. It checks responsive content spacing, skip-link focus, desktop/mobile cart access and the centered wide-screen content limit. The native CSS foundation test injects raw reset/token files without Tailwind compilation.

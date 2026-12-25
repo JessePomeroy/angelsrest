@@ -27,8 +27,18 @@ interface SurfaceFrame {
 	warmth: number;
 }
 
+/** Everything needed to repeat a frame outside three.js. Structured-cloneable. */
+export interface WaterScene {
+	size: number;
+	vertexShader: string;
+	fragmentShader: string;
+	uniforms: Record<string, { length: number; values: number[] }>;
+}
+
 export interface WaterSurface {
 	draw(frame: SurfaceFrame): boolean;
+	/** The last drawn frame, with the exact shaders three.js compiled for it. */
+	scene(): WaterScene | null;
 	dispose(): void;
 }
 
@@ -101,6 +111,12 @@ export function createWaterSurface(
 	const scene = new Scene();
 	scene.add(new Mesh(geometry, material));
 	const camera = new OrthographicCamera(-1, 1, 1, -1, 0, 1);
+	// Read the compiled sources before the first draw: three.js then deletes the
+	// shader objects, and WebKit refuses to read a deleted one.
+	renderer.compile(scene, camera);
+	const program = renderer.info.programs?.[0];
+	const compiledVertex = program && context.getShaderSource(program.vertexShader);
+	const compiledFragment = program && context.getShaderSource(program.fragmentShader);
 
 	function contextLost(event: Event) {
 		event.preventDefault();
@@ -141,6 +157,22 @@ export function createWaterSurface(
 			uniforms.uWarmth.value = frame.warmth;
 			renderer.render(scene, camera);
 			return !shaderFailed;
+		},
+		scene() {
+			if (!compiledVertex || !compiledFragment) return null;
+			const scene: WaterScene = {
+				size: canvas.width,
+				vertexShader: compiledVertex,
+				fragmentShader: compiledFragment,
+				uniforms: { toneMappingExposure: { length: 1, values: [renderer.toneMappingExposure] } },
+			};
+			for (const [name, { value }] of Object.entries(uniforms)) {
+				const parts = (Array.isArray(value) ? value : [value]).map((part) =>
+					typeof part === "number" ? [part] : part.toArray(),
+				);
+				scene.uniforms[name] = { length: parts[0].length, values: parts.flat() };
+			}
+			return scene;
 		},
 		dispose() {
 			canvas.removeEventListener("webglcontextlost", contextLost);
