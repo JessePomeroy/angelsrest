@@ -14,3 +14,7 @@ export function reloadAdminRoot() {
 	// Observe the real recovery button without leaving the isolated preview.
 	document.documentElement.dataset.handbookReloadRequested = "true";
 }
+
+export function reloadAdminPage() {
+	reloadAdminRoot();
+}
