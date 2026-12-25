@@ -35,6 +35,32 @@ describe("admin layout authorization", () => {
 		});
 	});
 
+	it.each([
+		["session check", 10_000],
+		["access check", 15_000],
+	])("answers with a retryable 503, never a signed-out state, when the %s stalls", async (check, limit) => {
+		vi.useFakeTimers();
+		try {
+			const never = () => new Promise<never>(() => {});
+			mockGetSiteAdminAccess.mockImplementation(never);
+			mockRequireAuthWithIdentity.mockResolvedValue({
+				token: "session-token",
+				identity: { email: "creator@example.com", name: null, subject: "user-1" },
+			});
+			if (check === "session check") mockRequireAuthWithIdentity.mockImplementation(never);
+			const cookies = { get: vi.fn(), set: vi.fn(), delete: vi.fn() };
+
+			const outcome = expect(load({ cookies } as never)).rejects.toMatchObject({ status: 503 });
+			await vi.advanceTimersByTimeAsync(limit);
+
+			await outcome;
+			expect(cookies.set).not.toHaveBeenCalled();
+			expect(cookies.delete).not.toHaveBeenCalled();
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
 	it("returns unauthorized when identity lacks site membership", async () => {
 		mockRequireAuthWithIdentity.mockResolvedValue({
 			token: "session-token",

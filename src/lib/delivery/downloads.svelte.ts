@@ -4,6 +4,7 @@ import {
 } from "@jessepomeroy/gallery-delivery/download-archive";
 import {
 	canChooseGalleryDownloadDirectory,
+	type GalleryConnection,
 	saveGalleryImagesToDirectory,
 } from "@jessepomeroy/gallery-delivery/download-destination";
 import {
@@ -36,6 +37,7 @@ export function createDeliveryDownloads(getContext: () => DownloadContext) {
 	let zipFileDownloadsSupported = $state(false);
 	let chooseDownloadFolder = $state(false);
 	let folderDownloadStatus = $state<string | null>(null);
+	let connectionStatus = $state<string | null>(null);
 	let folderDownloadAbortController = $state<AbortController | null>(null);
 	let preparedZipCancelRequestId = $state<string | null>(null);
 	let preparedZipCancelingRequestId = $state<string | null>(null);
@@ -96,8 +98,17 @@ export function createDeliveryDownloads(getContext: () => DownloadContext) {
 	function setFolderDownloadStatus(message: string | null) {
 		if (disposed) return folderDownloadStatusToken;
 		folderDownloadStatus = message;
+		connectionStatus = null;
 		folderDownloadStatusToken += 1;
 		return folderDownloadStatusToken;
+	}
+
+	/** Shown over the progress text until the transfer continues or newer progress arrives. */
+	function setConnectionStatus(connection: GalleryConnection) {
+		if (disposed) return;
+		if (connection === "offline") connectionStatus = "you're offline. waiting to reconnect...";
+		else if (connection === "reconnecting") connectionStatus = "connection lost. reconnecting...";
+		else connectionStatus = null;
 	}
 
 	function clearFolderDownloadStatusLater(token: number, delayMs: number) {
@@ -117,6 +128,7 @@ export function createDeliveryDownloads(getContext: () => DownloadContext) {
 				images: targetImages,
 				window,
 				signal: controller.signal,
+				onConnection: setConnectionStatus,
 				onProgress(progress) {
 					setFolderDownloadStatus(
 						`saving ${progress.completed}/${progress.total} — ${progress.filename}`,
@@ -210,6 +222,7 @@ export function createDeliveryDownloads(getContext: () => DownloadContext) {
 				accessGrant: data.accessGrant || undefined,
 				document,
 				galleryName,
+				onConnection: setConnectionStatus,
 				onController(controller) {
 					activeController = controller;
 					folderDownloadAbortController = controller;
@@ -358,7 +371,7 @@ export function createDeliveryDownloads(getContext: () => DownloadContext) {
 			chooseDownloadFolder = value;
 		},
 		get folderDownloadStatus() {
-			return folderDownloadStatus;
+			return connectionStatus ?? folderDownloadStatus;
 		},
 		get canceling() {
 			return (

@@ -614,7 +614,7 @@ After explicit provisioning authorization:
 The connector watches all relevant mailbox changes, including Sent; it has no
 INBOX-only filter. Google requires watch renewal at least every seven days and
 recommends daily renewal. Notifications can be delayed/dropped, so the existing
-one-minute catch-up remains necessary. [Watch lifecycle](https://developers.google.com/workspace/gmail/api/guides/push).
+scheduled catch-up remains necessary. [Watch lifecycle](https://developers.google.com/workspace/gmail/api/guides/push).
 
 ## Live acceptance matrix — partial real-provider acceptance
 
@@ -662,7 +662,7 @@ observation and is separate from both acceptance and UI latency.
 Monitor per-mailbox operational state without message content: last complete sync,
 last authenticated notice, watch expiration, lease expiry, pending offset/total,
 recovery phase, reconnect/error state, queued/submitting/uncertain attempt counts,
-retention holds and overdue cleanup. Alert on sync age >2 minutes, expired watch,
+retention holds and overdue cleanup. Alert on sync age >2 minutes (>7 while push is proven), expired watch,
 watch renewal failure, unprogressed recovery beyond two lease intervals, submitting
 >2 minutes, any uncertainty, push retry/dead-letter backlog, or expired data still
 present without a hold. These are investigation thresholds, not availability SLAs.
