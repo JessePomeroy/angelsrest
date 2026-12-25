@@ -91,7 +91,10 @@ async function verifyThumbnailRequest(request: Request): Promise<boolean> {
 	const stopJoining = () => {
 		if (joinableChecks.get(token) === shared) joinableChecks.delete(token);
 	};
-	const limit = setTimeout(share, SHARED_CHECK_LIMIT_MS, false);
+	const limit = setTimeout(() => {
+		stopJoining();
+		share(false);
+	}, SHARED_CHECK_LIMIT_MS);
 	joinableChecks.set(token, shared);
 
 	const authorized = (await authorizeSiteAdminRequest(request, stopJoining)) !== null;

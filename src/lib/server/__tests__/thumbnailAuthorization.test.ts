@@ -254,5 +254,12 @@ describe("gallery thumbnail authorization", () => {
 		await expect(next).resolves.toBe(true);
 		expect(settled).toHaveLength(2);
 		expect(settled).not.toContain("stalled");
+
+		// The stalled check is forgotten, so later thumbnails share again.
+		convex.calls.length = 0;
+		const later = Promise.all([verify("owner"), verify("owner"), verify("owner")]);
+		await vi.advanceTimersByTimeAsync(CHECK_MS);
+		await expect(later).resolves.toEqual([true, true, true]);
+		expect(callsFor("owner")).toEqual(FULL_CHECK);
 	});
 });
