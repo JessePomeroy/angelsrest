@@ -5,7 +5,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { type MutationCtx, mutation, type QueryCtx, query } from "./_generated/server";
 import { requireDocumentSiteAdmin, requireSiteAdmin } from "./authHelpers";
 import { connectionError } from "./helpers/gmail/connection";
-import { filePolicy, gmailExpiresAt, gmailPolicy, gmailWorkflow, requirePilotAddress } from "./helpers/gmail/policy";
+import { filePolicy, gmailExpiresAt, gmailPolicy, gmailStaleAfter, gmailWorkflow, requirePilotAddress } from "./helpers/gmail/policy";
 
 export const recordArgs = {
 	inquiryId: v.optional(v.id("inquiries")),
@@ -68,6 +68,9 @@ const safeMailbox = (m: Doc<"gmailMailboxes"> | null) =>
 			}
 		: null;
 
+/** The policy an open tab applies; its stale limit follows how often this mailbox is checked. */
+const shownPolicy = (m: Doc<"gmailMailboxes"> | null) => (m ? { ...gmailPolicy, staleAfterMs: gmailStaleAfter(m) } : gmailPolicy);
+
 export const connection = query({
 	args: { siteUrl: v.string() },
 	handler: async (ctx, { siteUrl }) => {
@@ -76,7 +79,7 @@ export const connection = query({
 			.query("gmailMailboxes")
 			.withIndex("by_siteUrl", (q) => q.eq("siteUrl", siteUrl))
 			.unique();
-		return { mailbox: safeMailbox(mailbox), policy: gmailPolicy };
+		return { mailbox: safeMailbox(mailbox), policy: shownPolicy(mailbox) };
 	},
 });
 export const list = query({
@@ -153,7 +156,7 @@ export const detail = query({
 		return {
 			conversation,
 			mailbox: safeMailbox(mailbox),
-			policy: gmailPolicy,
+			policy: shownPolicy(mailbox),
 			expiresAt: gmailExpiresAt(conversation),
 			recipientChanged: record.recipient !== conversation.recipient,
 			draft: draft
@@ -301,7 +304,7 @@ export const queueSend = mutation({
 			mailbox.syncError ||
 			mailbox.resync ||
 			!mailbox.lastSyncAt ||
-			Date.now() - mailbox.lastSyncAt > gmailPolicy.staleAfterMs
+			Date.now() - mailbox.lastSyncAt > gmailStaleAfter(mailbox)
 		)
 			throw new Error("Sync Gmail before sending");
 		if (c.problem || record.recipient !== c.recipient || c.revision !== args.conversationRevision)
