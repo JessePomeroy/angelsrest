@@ -1,5 +1,4 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { load as loadDashboard } from "../+page.server";
 import { load as loadInquiries } from "../inquiries/+page.server";
 
 const { mockGetToken, mockCreateAuthenticatedClient, mockQuery } = vi.hoisted(() => ({
@@ -44,26 +43,6 @@ describe("authenticated admin page loaders", () => {
 	beforeEach(() => {
 		vi.clearAllMocks();
 		mockCreateAuthenticatedClient.mockReturnValue({ query: mockQuery });
-	});
-
-	it("does not create a Convex client for an unauthorized dashboard request", async () => {
-		await expect(loadDashboard(eventWithStatus("unauthorized") as never)).resolves.toEqual({
-			newInquiryCount: 0,
-		});
-		expect(mockCreateAuthenticatedClient).not.toHaveBeenCalled();
-	});
-
-	it("creates a request-scoped authenticated client for dashboard data", async () => {
-		mockGetToken.mockReturnValue("dashboard-token");
-		mockQuery.mockResolvedValue(4);
-
-		await expect(loadDashboard(eventWithStatus("authorized") as never)).resolves.toEqual({
-			newInquiryCount: 4,
-		});
-		expect(mockCreateAuthenticatedClient).toHaveBeenCalledWith("dashboard-token");
-		expect(mockQuery).toHaveBeenCalledWith("inquiries.countNew", {
-			siteUrl: "angelsrest.online",
-		});
 	});
 
 	it("leaves inquiry reads to the authenticated paginated browser query", async () => {

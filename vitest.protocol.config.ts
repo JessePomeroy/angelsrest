@@ -16,6 +16,7 @@ export default defineConfig({
 	resolve: {
 		conditions: ["browser"],
 		alias: {
+			$convex: path.resolve(root, "packages/crm-api/convex/_generated"),
 			"$app/environment": path.resolve(root, "src/__mocks__/app-environment.client.ts"),
 			"$app/navigation": path.resolve(root, "src/__mocks__/app-navigation.client.ts"),
 			"$env/static/public": path.resolve(root, "src/__mocks__/env-public.ts"),
