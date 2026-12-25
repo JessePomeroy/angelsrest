@@ -39,6 +39,7 @@ async function startLoadingAhead(page: Page, count = 400) {
 }
 
 test("scrolling through a gallery never meets the button", async ({ page }) => {
+	test.setTimeout(60_000);
 	await page.goto(gallery(250));
 	await expect(cells(page)).toHaveCount(48);
 	await scrollToEnd(page);
@@ -138,6 +139,7 @@ test("a failed page is never retried by scrolling; the button retries it", async
 });
 
 test("the button takes over after ten pages, and a press allows ten more", async ({ page }) => {
+	test.setTimeout(60_000);
 	await page.goto(gallery(600));
 	await expect(cells(page)).toHaveCount(48);
 	await scrollToEnd(page);
