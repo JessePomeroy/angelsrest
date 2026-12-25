@@ -93,7 +93,8 @@ for (const state of ["open", "closed"] as const) {
 	});
 }
 
-test("the menu opens while the shader compiles, and the water follows by itself", async ({ page }) => {
+/** Reports the shader as unfinished for as long as `window.compiling` is true. */
+async function holdCompletion(page: Page) {
 	await page.addInitScript(() => {
 		const COMPLETION_STATUS_KHR = 0x91b1;
 		const { getExtension, getProgramParameter } = WebGL2RenderingContext.prototype;
@@ -107,13 +108,25 @@ test("the menu opens while the shader compiles, and the water follows by itself"
 			return getProgramParameter.call(this, program, name);
 		};
 	});
+}
+
+test("the menu opens while the shader compiles, and the water follows by itself", async ({ page }) => {
+	await holdCompletion(page);
 	await page.goto("/?fixture=liquid-navigation");
 	await openNav(page);
 	await expect.poll(() => menuOpacity(page), patiently).toBeGreaterThan(0.95);
-	await page.waitForTimeout(2500);
+	await page.waitForTimeout(1000);
 	await expect(nav(page)).not.toHaveClass(/rendered/);
 	await page.evaluate(() => Reflect.set(window, "compiling", false));
 	await expect(nav(page)).toHaveClass(/rendered/, patiently);
+});
+
+test("the water still arrives when the browser never reports the shader as finished", async ({ page }) => {
+	await holdCompletion(page);
+	await page.goto("/?fixture=liquid-navigation");
+	await openNav(page);
+	await expect(nav(page)).toHaveClass(/rendered/, patiently);
+	expect(await page.evaluate(() => Reflect.get(window, "compiling"))).toBe(true);
 });
 
 for (const [failure, breakWebGl] of [

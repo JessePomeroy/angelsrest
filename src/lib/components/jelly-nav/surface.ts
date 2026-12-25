@@ -34,6 +34,9 @@ void main() {
 const CORNERS = new Float32Array([-1, 1, 1, 1, -1, -1, 1, -1]);
 const TRIANGLES = new Uint16Array([0, 2, 1, 2, 3, 1]);
 
+// A driver that never reports completion must not keep the page asking for ever.
+const COMPILE_POLL_MS = 10_000;
+
 // The main volume and its six satellites, as x, y and radius.
 const DROP_COUNT = 7;
 // Each satellite has its own curvature, tilt and wave phase. The shader
@@ -92,9 +95,14 @@ export function createWaterSurface(
 		gl.linkProgram(program);
 
 		// Asking for the result too early would stall the opening menu.
+		const giveUpAt = performance.now() + COMPILE_POLL_MS;
 		function finish() {
 			if (gl.isContextLost()) return;
-			if (parallel && !gl.getProgramParameter(program, parallel.COMPLETION_STATUS_KHR)) {
+			if (
+				parallel &&
+				performance.now() < giveUpAt &&
+				!gl.getProgramParameter(program, parallel.COMPLETION_STATUS_KHR)
+			) {
 				compilationFrame = requestAnimationFrame(finish);
 				return;
 			}
