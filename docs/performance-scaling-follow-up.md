@@ -25,10 +25,12 @@ previews even when the matching JPEG is on a later page.
 
 Select all applies to unloaded images; deselections become explicit exclusions.
 Download preparation fetches the selected metadata without expanding the DOM.
+Selected images that are already loaded need no request. Favorites and selected
+sets of up to 500 files resolve in one call; larger sets page 500 records at a time.
 Existing download/ZIP authorization remains in place. If a save location is
-requested before all metadata is loaded, a fresh **Choose save location** click
-opens the browser picker after preparation. Already-loaded galleries keep the
-existing direct flow. Preparation can be canceled; stale responses cannot reopen
+requested before the needed metadata is loaded, a fresh **Choose save location**
+click opens the browser picker after preparation. Already-loaded galleries and
+selections use the direct flow. Preparation can be canceled; stale responses cannot reopen
 a closed lightbox or start downloads after unmount.
 
 Existing gallery records require preview-index preparation before the new host
