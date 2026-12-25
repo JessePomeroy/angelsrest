@@ -63,6 +63,27 @@ test("only the next photo is requested, and only once the current one has loaded
 	expect(requested()).toEqual(["a", "b"]);
 });
 
+test("phones preload only after a first step, and wait again after closing", () => {
+	device({}, true);
+	const previews = createLightboxPreviews();
+	const openAt = (url: string, next: string) => {
+		previews.show(url, next);
+		previews.loaded();
+		newest().finish();
+	};
+	openAt("a", "b");
+	// More of the gallery arriving is not a step.
+	previews.show("a", "b2");
+	expect(requested()).toEqual(["a"]);
+	openAt("b2", "c");
+	expect(requested()).toEqual(["a", "b2", "c"]);
+
+	previews.clear();
+	FakeImage.requests = [];
+	openAt("x", "y");
+	expect(requested()).toEqual(["x"]);
+});
+
 test("a preload is dropped when the client goes elsewhere and kept when they go to it", () => {
 	const previews = createLightboxPreviews();
 	previews.show("b", "c");
@@ -77,9 +98,9 @@ test("a preload is dropped when the client goes elsewhere and kept when they go 
 test.each([
 	{ name: "desktop, by count", hints: {}, coarse: false, height: 1365, held: 8 },
 	{ name: "desktop, by size", hints: {}, coarse: false, height: 3072, held: 6 },
-	{ name: "phone, by count", hints: {}, coarse: true, height: 1365, held: 4 },
-	{ name: "phone, by size", hints: {}, coarse: true, height: 3072, held: 3 },
-	{ name: "low memory", hints: { deviceMemory: 4 }, coarse: false, height: 1365, held: 4 },
+	{ name: "phone, by count", hints: {}, coarse: true, height: 1365, held: 3 },
+	{ name: "phone, by size", hints: {}, coarse: true, height: 4096, held: 2 },
+	{ name: "low memory", hints: { deviceMemory: 4 }, coarse: false, height: 1365, held: 3 },
 	{ name: "oversized photo", hints: {}, coarse: true, height: 16384, held: 1 },
 ])("held photos stay bounded and are released: $name", ({ hints, coarse, height, held }) => {
 	device(hints, coarse);

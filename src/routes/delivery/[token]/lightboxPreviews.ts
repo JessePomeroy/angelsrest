@@ -10,16 +10,26 @@ type DeviceHints = Navigator & {
 
 const MIB = 1024 * 1024;
 
-/** Safari keeps the decoded bitmap of every held photo it has drawn, so phones get far less room. */
-function memoryLimits() {
+/** Phones, tablets and computers with little memory. */
+function isSmallDevice() {
 	const { deviceMemory }: DeviceHints = navigator;
-	const small = (deviceMemory ?? 8) <= 4 || matchMedia("(pointer: coarse)").matches;
-	return small ? { count: 4, bytes: 80 * MIB } : { count: 8, bytes: 160 * MIB };
+	return (deviceMemory ?? 8) <= 4 || matchMedia("(pointer: coarse)").matches;
 }
 
-function mayPreload() {
+/** Safari keeps the decoded bitmap of every held photo it has drawn: small devices keep the previous, current and next. */
+function memoryLimits() {
+	return isSmallDevice() ? { count: 3, bytes: 80 * MIB } : { count: 8, bytes: 160 * MIB };
+}
+
+/**
+ * Small devices wait for a first step. Opening one photo then costs no extra data, which matters
+ * most on phones: Safari reports no Save-Data setting and cannot stop a request once it has begun.
+ */
+function mayPreload(stepped: boolean) {
 	const { connection }: DeviceHints = navigator;
-	return !connection?.saveData && !["slow-2g", "2g"].includes(connection?.effectiveType ?? "");
+	if (connection?.saveData || ["slow-2g", "2g"].includes(connection?.effectiveType ?? ""))
+		return false;
+	return stepped || !isSmallDevice();
 }
 
 /**
@@ -38,6 +48,7 @@ export function createLightboxPreviews() {
 	let current: string | undefined;
 	let upcoming: string | undefined;
 	let joined: string | undefined;
+	let stepped = false;
 
 	function release(image: HTMLImageElement) {
 		image.onload = null;
@@ -82,13 +93,15 @@ export function createLightboxPreviews() {
 
 	function preloadUpcoming() {
 		if (!current || !held.has(current)) return;
-		if (!upcoming || held.has(upcoming) || loading?.url === upcoming || !mayPreload()) return;
+		if (!upcoming || held.has(upcoming) || loading?.url === upcoming || !mayPreload(stepped))
+			return;
 		load(upcoming);
 	}
 
 	return {
 		/** The lightbox moved to `url`; `next` is the photo one more step in the same direction. */
 		show(url: string | undefined, next: string | undefined) {
+			if (current && url !== current) stepped = true;
 			current = url;
 			upcoming = next;
 			if (loading && loading.url !== url && loading.url !== next) cancelLoading();
@@ -117,6 +130,7 @@ export function createLightboxPreviews() {
 			for (const { image } of held.values()) release(image);
 			held.clear();
 			current = upcoming = joined = undefined;
+			stepped = false;
 		},
 	};
 }

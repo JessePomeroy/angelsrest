@@ -39,38 +39,53 @@ async function expectPhoto(page: Page, number: number) {
 	await expect(page.locator(".lightbox-content img")).toHaveJSProperty("naturalWidth", 100 + number);
 }
 
+/** Phones start preloading at the first step, so arrive at `position` by taking one. */
+async function openWithStep(page: Page, previews: PreviewServer, position: number) {
+	await open(page, previews, position - 1);
+	await expectPhoto(page, position - 1);
+	await page.keyboard.press("ArrowRight");
+	await expectPhoto(page, position);
+}
+
 test("the next photo is ready before it is asked for, and seen photos are not downloaded again", async ({ page, previews }) => {
-	await open(page, previews, 10);
-	await expectPhoto(page, 10);
+	await openWithStep(page, previews, 10);
 	for (const next of [11, 12, 13]) {
 		await expect.poll(() => previews.requests).toContain(next);
 		await page.keyboard.press("ArrowRight");
 		await expectPhoto(page, next);
 	}
-	await expect.poll(() => previews.requests).toEqual([10, 11, 12, 13, 14]);
+	await expect.poll(() => previews.requests).toEqual([9, 10, 11, 12, 13, 14]);
 	await page.keyboard.press("ArrowLeft");
 	await expectPhoto(page, 12);
 	await page.keyboard.press("ArrowLeft");
 	await expectPhoto(page, 11);
-	// Going back preloads backwards. Phones keep fewer photos, so 10 may be fetched again there.
-	await expect.poll(() => previews.requests.filter((number) => number > 10)).toEqual([11, 12, 13, 14]);
+	// Going back preloads backwards. Phones keep fewer photos, so 11 and 10 are fetched again there.
+	await expect.poll(() => previews.requests.filter((number) => number > 11)).toEqual([12, 13, 14]);
 	await page.keyboard.press("Escape");
 	await expect(page.locator(".lightbox")).toHaveCount(0);
 });
 
-test("closing forgets the photos, and one photo costs at most one extra download", async ({ page, previews }) => {
+test("opening one photo costs one extra download at most, and none on phones", async ({ isMobile, page, previews }) => {
+	const expected = isMobile ? [10] : [10, 11];
 	await open(page, previews, 10);
-	await expect.poll(() => previews.requests).toEqual([10, 11]);
+	await expectPhoto(page, 10);
+	await expect.poll(() => previews.requests).toEqual(expected);
 	await page.waitForTimeout(300);
-	expect(previews.requests).toEqual([10, 11]);
+	expect(previews.requests).toEqual(expected);
+});
+
+test("closing the lightbox or leaving the page forgets the photos", async ({ page, previews }) => {
+	await openWithStep(page, previews, 10);
+	await expect.poll(() => previews.requests).toEqual([9, 10, 11]);
 	await page.keyboard.press("Escape");
-	// A page that is being left drops its photos too.
-	await page.getByRole("button", { name: "View item 30 of 60", exact: true }).click();
-	await expect.poll(() => previews.requests).toEqual([10, 11, 30, 31]);
+	await openWithStep(page, previews, 11);
+	await expect.poll(() => previews.requests.filter((number) => number === 11)).toHaveLength(2);
+	await expect.poll(() => previews.requests).toContain(12);
+	await page.waitForTimeout(100);
 	await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent("pagehide")));
 	await page.keyboard.press("ArrowRight");
-	await expectPhoto(page, 31);
-	await expect.poll(() => previews.requests.filter((number) => number === 31)).toHaveLength(2);
+	await expectPhoto(page, 12);
+	await expect.poll(() => previews.requests.filter((number) => number === 12)).toHaveLength(2);
 });
 
 test("holding the arrow key never shows a different photo from the counter", async ({ page, previews }) => {
@@ -106,8 +121,8 @@ test("a preload that fails never marks the photo as unavailable", async ({ page,
 			return true;
 		}
 	};
-	await open(page, previews, 10);
-	await expect.poll(() => previews.requests).toEqual([10, 11]);
+	await openWithStep(page, previews, 10);
+	await expect.poll(() => previews.requests).toEqual([9, 10, 11]);
 	// The first failure arrived before the photo was opened.
 	await page.waitForTimeout(100);
 	await page.keyboard.press("ArrowRight");
@@ -128,8 +143,8 @@ test("a photo the server refuses is shown as unavailable, as without preloading"
 		response.end("Forbidden");
 		return true;
 	};
-	await open(page, previews, 10);
-	await expectPhoto(page, 10);
+	await openWithStep(page, previews, 10);
+	await expect.poll(() => previews.requests).toContain(11);
 	await page.keyboard.press("ArrowRight");
 	await expect(page.locator(".lightbox-file")).toHaveText("image unavailable");
 });
