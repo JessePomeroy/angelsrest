@@ -1,5 +1,4 @@
 import { randomUUID } from "node:crypto";
-import { flush } from "@sentry/node";
 import type { ConvexHttpClient } from "convex/browser";
 import type { Resend } from "resend";
 import type Stripe from "stripe";
@@ -10,6 +9,7 @@ import {
 	ANGELS_REST_COMMERCE_PROFILE,
 	type CommerceNotificationProfile,
 } from "$lib/server/commerceTenant";
+import { flushErrorReports } from "$lib/server/errorReporting";
 import { logStructured, timed } from "$lib/server/logger";
 import {
 	type LumaPrintsClient,
@@ -550,7 +550,7 @@ export async function submitPrintFulfillment(
 			error: new Error("LumaPrints order submission failed"),
 			meta: error instanceof LumaPrintsSubmissionError ? error.details : { phase: "client" },
 		});
-		await flush(2000).catch(() => false);
+		await flushErrorReports(2000);
 		if (error instanceof LumaPrintsSubmissionError && error.disposition === "definitely_rejected") {
 			const rejection = await convex.mutation(api.orders.rejectPrintFulfillmentSubmission, {
 				orderId,

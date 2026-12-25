@@ -85,6 +85,9 @@ Use these full names in new code and documentation when the distinction matters.
 - Tenant checkout authentication registry: `src/lib/server/checkoutBridgeConfig.ts`
 - Admin host config: `src/lib/config/admin.ts` and `admin.server.ts`
 - Server hooks: `src/hooks.server.ts` (security headers and errors)
+- Server error reporting: `src/lib/server/errorReporting.ts` loads the Sentry SDK
+  on the first error. Report through it; a static `@sentry/node` import in server
+  code adds the SDK to every cold start.
 
 The `$convex` alias points to
 `packages/crm-api/convex/_generated` through `svelte.config.js`.

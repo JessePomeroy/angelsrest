@@ -1,5 +1,5 @@
 // Use adapter-vercel explicitly: SvelteKit only enables
-// experimental.instrumentation.server (audit #50a — Sentry init) with an
+// experimental.instrumentation.server (audit #50a — error reporting) with an
 // adapter that guarantees the target runtime supports it.
 import adapter from "@sveltejs/adapter-vercel";
 
@@ -23,7 +23,7 @@ const config = {
 		},
 		experimental: {
 			// Required for src/instrumentation.server.ts to be loaded
-			// at server startup (audit #50a — Sentry init).
+			// at server startup (audit #50a — error reporting).
 			instrumentation: {
 				server: true,
 			},
