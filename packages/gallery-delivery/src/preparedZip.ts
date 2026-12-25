@@ -1,5 +1,5 @@
 import type { GalleryDownloadPlan } from "./downloadPlan";
-import { fetchGalleryFile, saveGalleryFile } from "./downloadTransfer";
+import { fetchGalleryFile, saveGalleryFile, type GalleryConnection } from "./downloadTransfer";
 import {
 	galleryPreparedZipArchiveUrl,
 	galleryPreparedZipCancelUrl,
@@ -96,6 +96,7 @@ export async function runPreparedZipDownload({
 	controller = new AbortController(),
 	document,
 	galleryName,
+	onConnection,
 	onController,
 	onProgress,
 	onRequestId,
@@ -111,6 +112,7 @@ export async function runPreparedZipDownload({
 	controller?: AbortController;
 	document: Document;
 	galleryName: string;
+	onConnection?: (connection: GalleryConnection) => void;
 	onController?: (controller: AbortController) => void;
 	onProgress?: (status: PreparedZipProgress) => void;
 	onRequestId?: (requestId: string) => void;
@@ -161,6 +163,7 @@ export async function runPreparedZipDownload({
 	if (archiveFile) {
 		await savePreparedZipArchiveResponseToFile({
 			archiveFile,
+			onConnection,
 			onProgress: onSaveProgress,
 			signal: controller.signal,
 			url: archiveUrl,
@@ -318,12 +321,14 @@ export async function choosePreparedZipArchiveFile({
 
 export async function savePreparedZipArchiveToFile({
 	filename,
+	onConnection,
 	onProgress,
 	signal,
 	url,
 	window,
 }: {
 	filename: string;
+	onConnection?: (connection: GalleryConnection) => void;
 	onProgress?: (progress: PreparedZipArchiveSaveProgress) => void;
 	signal?: AbortSignal;
 	url: string;
@@ -332,6 +337,7 @@ export async function savePreparedZipArchiveToFile({
 	const archiveFile = await choosePreparedZipArchiveFile({ filename, window });
 	return savePreparedZipArchiveResponseToFile({
 		archiveFile,
+		onConnection,
 		onProgress,
 		signal,
 		url,
@@ -341,23 +347,25 @@ export async function savePreparedZipArchiveToFile({
 
 export async function savePreparedZipArchiveResponseToFile({
 	archiveFile,
+	onConnection,
 	onProgress,
 	signal,
 	url,
 	window,
 }: {
 	archiveFile: PreparedZipArchiveFile;
+	onConnection?: (connection: GalleryConnection) => void;
 	onProgress?: (progress: PreparedZipArchiveSaveProgress) => void;
 	signal?: AbortSignal;
 	url: string;
 	window: Window & typeof globalThis;
 }) {
-	const file = { window, url, signal };
+	const file = { window, url, signal, onConnection };
 	const failure = (response: Response) =>
 		new PreparedZipDownloadError("Prepared ZIP archive download failed.", response.status);
 
 	const response = await fetchGalleryFile(file);
-	if (!response.ok) throw failure(response);
+	if (response.status !== 200) throw failure(response);
 
 	await saveGalleryFile({
 		file,

@@ -3,9 +3,12 @@ import {
 	fetchGalleryFile,
 	saveGalleryFile,
 	strongEtag,
+	type GalleryConnection,
 	type GalleryFileRequest,
 } from "./downloadTransfer";
 import { throwIfAborted, type FileSystemWritableFileStreamLike } from "./downloadWritable";
+
+export type { GalleryConnection } from "./downloadTransfer";
 
 type DirectoryPickerWindow = Window &
 	typeof globalThis & {
@@ -19,6 +22,7 @@ type FileSystemDirectoryHandleLike = {
 	) => Promise<FileSystemFileHandleLike>;
 	isSameEntry?: (other: FileSystemDirectoryHandleLike) => Promise<boolean>;
 	removeEntry?: (name: string) => Promise<void>;
+	requestPermission?: (options: { mode: "readwrite" }) => Promise<PermissionState>;
 };
 
 type FileSystemFileHandleLike = {
@@ -176,11 +180,13 @@ async function removeEmptyFile(directory: FileSystemDirectoryHandleLike, filenam
 export async function saveGalleryImagesToDirectory({
 	images,
 	window,
+	onConnection,
 	onProgress,
 	signal,
 }: {
 	images: GalleryDownloadImage[];
 	window: Window & typeof globalThis;
+	onConnection?: (connection: GalleryConnection) => void;
 	onProgress?: (progress: GalleryFolderDownloadProgress) => void;
 	signal?: AbortSignal;
 }) {
@@ -191,6 +197,10 @@ export async function saveGalleryImagesToDirectory({
 
 	throwIfAborted(signal, CANCELLATION_MESSAGE);
 	const directory = await directoryPicker();
+	throwIfAborted(signal, CANCELLATION_MESSAGE);
+	// Browsers allow this prompt only soon after a click, and the first photo may have to
+	// wait for a connection. A refusal surfaces when the first file is created.
+	await directory.requestPermission?.({ mode: "readwrite" });
 	const saved = await savedImagesIn(directory);
 	const seenNames = new Set<string>();
 	let completed = 0;
@@ -203,6 +213,7 @@ export async function saveGalleryImagesToDirectory({
 		url,
 		signal,
 		cancellationMessage: CANCELLATION_MESSAGE,
+		onConnection,
 	});
 
 	const kept = await findSavedImages({ directory, images, saved, fileRequest, reportCompleted });
@@ -214,12 +225,13 @@ export async function saveGalleryImagesToDirectory({
 			throw new Error(`Downloads are disabled for ${image.filename}.`);
 		}
 
-		const filename = await uniqueFilename(directory, image.filename, seenNames);
 		const file = fileRequest(image.downloadUrl);
 		const failure = () => new Error(`Failed to download ${image.filename}.`);
 		const response = await fetchGalleryFile(file);
-		if (!response.ok) throw failure();
+		if (response.status !== 200) throw failure();
 
+		// The request may have waited for a connection, so choose the unused name only now.
+		const filename = await uniqueFilename(directory, image.filename, seenNames);
 		const handle = await directory.getFileHandle(filename, { create: true });
 		let version: { etag: string | null; size: number };
 		try {
