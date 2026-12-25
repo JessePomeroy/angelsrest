@@ -18,6 +18,7 @@ import { trapFocus } from "$lib/utils/focusTrap";
 import { openModal } from "$lib/utils/openModal";
 import type { PageData } from "./$types";
 import { createGalleryCollection, displayPageImages, type ImageSelection } from "./collection.svelte";
+import { createLightboxPreviews } from "./lightboxPreviews";
 
 let { data }: { data: PageData } = $props();
 const client = useConvexClient();
@@ -62,9 +63,24 @@ function showMore() {
 	});
 }
 let lightboxEl = $state<HTMLDialogElement | null>(null);
+let lightboxDirection = $state<-1 | 1>(1);
+const previews = createLightboxPreviews();
+const currentPreview = $derived(photoPreviewUrl(lightboxIndex));
+const upcomingPreview = $derived(photoPreviewUrl(lightboxIndex + lightboxDirection));
+$effect(() => {
+	if (lightboxOpen) previews.show(currentPreview, upcomingPreview);
+	else previews.clear();
+});
+onDestroy(previews.clear);
+
+function photoPreviewUrl(index: number) {
+	const image = images[index];
+	return image?.canPreview && !image.isVideo && !failedPreviewIds.has(image._id) ? image.previewUrl : undefined;
+}
 
 function openLightbox(index: number) {
 	lightboxIntent++;
+	lightboxDirection = 1;
 	lightboxIndex = index;
 	requestAnimationFrame(() => {
 		lightboxEl?.querySelector<HTMLElement>(".lb-close")?.focus();
@@ -85,6 +101,7 @@ async function moveLightbox(direction: -1 | 1) {
 	if (!next || disposed || source !== data || intent !== lightboxIntent || lightboxIndex !== from) return;
 	const focused = document.activeElement;
 	lightboxIntent++;
+	lightboxDirection = direction;
 	lightboxIndex = nextIndex;
 	await restoreLightboxFocus(focused);
 }
@@ -96,6 +113,15 @@ async function restoreLightboxFocus(focused: Element | null) {
 	if (lightboxEl && focused && !focused.isConnected && document.activeElement === document.body) {
 		lightboxEl.querySelector<HTMLElement>(".lb-close")?.focus();
 	}
+}
+
+function handlePhotoError(event: Event, image: (typeof images)[number]) {
+	const photo = event.currentTarget;
+	if (photo instanceof HTMLImageElement && previews.shouldRetry(image.previewUrl)) {
+		// Safari reuses the failed request unless the source is cleared first.
+		photo.removeAttribute("src");
+		photo.src = image.previewUrl;
+	} else void markPreviewFailed(image._id);
 }
 
 async function markPreviewFailed(imageId: string) {
@@ -211,6 +237,8 @@ let favoriteCount = $derived(
 	images.filter((img) => img.isFavorite).length,
 );
 </script>
+
+<svelte:window onpagehide={previews.clear} />
 
 <div class="gallery-page">
 	<header class="gallery-header">
@@ -438,7 +466,7 @@ let favoriteCount = $derived(
 					<div class="lightbox-file"><span>video unavailable</span></div>
 				{/if}
 			{:else if images[lightboxIndex].canPreview && !failedPreviewIds.has(images[lightboxIndex]._id)}
-				<img src={images[lightboxIndex].previewUrl} alt={images[lightboxIndex].filename} draggable="false" onerror={() => void markPreviewFailed(images[lightboxIndex]._id)} />
+				<img src={images[lightboxIndex].previewUrl} alt={images[lightboxIndex].filename} draggable="false" onload={previews.loaded} onerror={(event) => handlePhotoError(event, images[lightboxIndex])} />
 			{:else}
 				<div class="lightbox-file">
 					<span>{images[lightboxIndex].canPreview ? "image unavailable" : images[lightboxIndex].fileLabel}</span>
