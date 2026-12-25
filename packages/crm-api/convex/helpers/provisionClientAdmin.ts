@@ -28,11 +28,10 @@ export async function provisionClientAdmin(
 		}
 		return { tokenIdentifier, passwordCreated: false };
 	}
-	const user = await internalAdapter.createUser({
-		name: input.name,
-		email: input.email,
-		emailVerified: false,
-	});
+	const user = await internalAdapter.createUser(
+		{ name: input.name, email: input.email, emailVerified: false },
+		{ method: "admin" },
+	);
 	await internalAdapter.createAccount({
 		userId: user.id,
 		accountId: user.id,

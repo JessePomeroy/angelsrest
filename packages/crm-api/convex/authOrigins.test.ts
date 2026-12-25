@@ -67,7 +67,7 @@ describe("operator-configured custom-domain authentication", () => {
 				name: "Domain fixture",
 				email,
 				emailVerified: true,
-			});
+			}, { method: "admin" });
 			await internalAdapter.createAccount({
 				userId: user.id,
 				accountId: user.id,
@@ -145,7 +145,7 @@ test("installed Better Auth requests additional scopes only on an authenticated 
  const passwordHash=await hashPassword(password);
  await t.run(async ctx=>{
   const auth=createAuth(ctx),{internalAdapter}=await auth.$context;
-  const user=await internalAdapter.createUser({name:"Link fixture",email,emailVerified:true});
+  const user=await internalAdapter.createUser({name:"Link fixture",email,emailVerified:true},{method:"admin"});
   await internalAdapter.createAccount({userId:user.id,accountId:user.id,providerId:"credential",password:passwordHash});
   const login=await auth.handler(new Request("https://fixture.convex.site/api/auth/sign-in/email",{method:"POST",headers:{origin:"https://angelsrest.online","content-type":"application/json"},body:JSON.stringify({email,password})}));
   expect(login.status).toBe(200);
@@ -178,7 +178,7 @@ test.each([false, true])("installed Google token refresh persists safely through
 	try {
 		await t.run(async ctx => {
 			const auth = createAuth(ctx), { internalAdapter } = await auth.$context;
-			const user = await internalAdapter.createUser({ name: "Refresh fixture", email, emailVerified: true });
+			const user = await internalAdapter.createUser({ name: "Refresh fixture", email, emailVerified: true }, { method: "admin" });
 			const account = await internalAdapter.createAccount({
 				userId: user.id,
 				accountId: "fixture-google-subject",
