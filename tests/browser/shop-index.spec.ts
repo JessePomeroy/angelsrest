@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-test("shop filters current products and shows print sets in the Prints category", async ({ page }) => {
+test("shop filters current products and shows print sets in the Prints category", { tag: "@desktop-only" }, async ({ page }) => {
   await page.goto("/?fixture=shop");
   await expect(page.locator(".catalog-entry")).toHaveCount(6);
   await expect(page.getByRole("link", { name: /Fixture pair/ })).toHaveCount(0);

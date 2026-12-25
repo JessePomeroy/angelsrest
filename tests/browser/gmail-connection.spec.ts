@@ -32,7 +32,7 @@ test("Google cancellation and account mismatch have different recovery and never
 	expect(completions).toBe(0);
 });
 
-test("server failure displays a safe support reference without exposing SDK details", async ({
+test("server failure displays a safe support reference without exposing SDK details", { tag: "@phone-chrome" }, async ({
 	page,
 }, info) => {
 	await page.route("**/api/admin/gmail/complete-linked", (route) =>
