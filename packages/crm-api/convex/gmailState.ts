@@ -21,8 +21,7 @@ import {
 	gmailExpiresAt,
 	gmailUploadType,
 	mailboxAddress,
-	gmailPollDue,
-	gmailSyncFailure,
+	gmailPollCanSkip,
 	providerId,
 	pilotAddressAllowed,
 	requirePilotAddress,
@@ -114,7 +113,6 @@ export const install = internalMutation({
 				lease: undefined,
 				leaseExpiresAt: undefined,
 				syncError: undefined,
-				syncFailure: undefined,
 			});
 			await ctx.scheduler.runAfter(0, internal.gmailNode.sync, { mailboxId: old._id });
 			return old._id;
@@ -350,6 +348,9 @@ export const commitBatch = internalMutation({
 			if (!c || c.siteUrl !== m.siteUrl || !(await validTarget(ctx, c))) continue;
 			await importMessage(ctx, m, c, message, "gmail");
 		}
+		// Push should announce every change, so check every minute until a notice covers these. If a push
+		// started this run, its own acknowledgement does that next.
+		if (a.consumed && p.kind === "history" && m.lastNoticeAt) await ctx.db.patch(m._id, { lastNoticeAt: undefined });
 		const offset = p.offset + a.consumed;
 		if (offset >= p.refs.length && p.kind === "resync" && p.conversationId) {
 			const c = await ctx.db.get(p.conversationId);
@@ -415,20 +416,16 @@ export const release = internalMutation({
 			lease: undefined,
 			leaseExpiresAt: undefined,
 			...(a.error
-				? {
-						syncError: a.error,
-						syncFailure: { at: Date.now(), count: (gmailSyncFailure(m)?.count ?? 0) + 1 },
-						...(a.reconnect ? { status: "reconnect" as const } : {}),
-					}
-				: { syncFailure: undefined }),
+				? { syncError: a.error, ...(a.reconnect ? { status: "reconnect" as const } : {}) }
+				: {}),
 		});
 		if (a.more && m.status === "connected")
 			await ctx.scheduler.runAfter(0, internal.gmailNode.sync, { mailboxId: m._id });
 	},
 });
 export const acknowledge = internalMutation({
-	args: { mailboxId: v.id("gmailMailboxes"), pubsubId: v.string(), historyId: v.string() },
-	handler: async (ctx, a) => {
+	args: { mailboxId: v.id("gmailMailboxes"), pubsubId: v.string(), historyId: v.string(), synced: v.optional(v.boolean()) },
+	handler: async (ctx, { synced, ...a }) => {
 		const m = await activeMailbox(ctx, a.mailboxId);
 		decimalId(a.historyId);
 		providerId(a.pubsubId);
@@ -440,8 +437,11 @@ export const acknowledge = internalMutation({
 			m.syncError ||
 			m.forceRecovery ||
 			compareHistory(m.cursor, a.historyId) < 0
-		)
+		) {
+			// Its run did not cover this notice, and Pub/Sub may give up on it: check every minute until one is covered.
+			if (synced && m.lastNoticeAt) await ctx.db.patch(m._id, { lastNoticeAt: undefined });
 			return false;
+		}
 		const old = await ctx.db
 			.query("gmailPushReceipts")
 			.withIndex("by_mailboxId_and_pubsubId", (q) =>
@@ -687,8 +687,14 @@ export const maintain = internalMutation({
 			.query("gmailMailboxes")
 			.withIndex("by_status", (q) => q.eq("status", "connected"))
 			.paginate({ numItems: 25, cursor: cursor ?? null });
+		const recentSends = await ctx.db
+			.query("gmailSendAttempts")
+			.withIndex("by_creation_time", (q) => q.gt("_creationTime", Date.now() - gmailPolicy.activeMs))
+			.order("desc")
+			.take(100);
 		for (const m of page.page)
-			if (gmailPollDue(m)) await ctx.scheduler.runAfter(0, internal.gmailNode.sync, { mailboxId: m._id });
+			if (!gmailPollCanSkip(m, recentSends.some((a) => a.mailboxId === m._id)))
+				await ctx.scheduler.runAfter(0, internal.gmailNode.sync, { mailboxId: m._id });
 		if (!page.isDone)
 			await ctx.scheduler.runAfter(0, internal.gmailState.maintain, {
 				cursor: page.continueCursor,

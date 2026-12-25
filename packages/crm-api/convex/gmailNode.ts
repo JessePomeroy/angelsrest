@@ -219,7 +219,7 @@ export const push = action({
 		if (await ctx.runMutation(internal.gmailState.acknowledge, notice)) return true;
 		await syncMailbox(ctx, m._id);
 		// The HTTP adapter sends 204 only after imported data and the complete cursor are durable.
-		return ctx.runMutation(internal.gmailState.acknowledge, notice);
+		return ctx.runMutation(internal.gmailState.acknowledge, { ...notice, synced: true });
 	},
 });
 export const connect = action({

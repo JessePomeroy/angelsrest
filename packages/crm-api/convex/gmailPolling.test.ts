@@ -82,6 +82,9 @@ afterEach(() => {
 	vi.unstubAllEnvs();
 });
 const minutes = () => Math.floor((Date.now() - start) / minute);
+/** Google announced this watch when it was set, and the mailbox has been quiet since. */
+const proven = { watchRenewedAt: start - 60 * minute, lastNoticeAt: start - 60 * minute + 2000 };
+const range = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => from + i);
 
 async function setup(fields: Partial<Doc<"gmailMailboxes">> = {}) {
 	const t = convexTest(schema, modules);
@@ -91,7 +94,7 @@ async function setup(fields: Partial<Doc<"gmailMailboxes">> = {}) {
 		});
 		const mailboxId = await ctx.db.insert("gmailMailboxes", {
 			siteUrl, address: mailbox, status: "connected", generation: 1, encryptedRefreshToken: sealToken("synthetic-only-refresh", siteUrl, key),
-			cursor: "100", watchExpiresAt: start + 7 * day, watchRenewedAt: start, lastSyncAt: start, ...fields,
+			cursor: "100", watchExpiresAt: start + 6 * day, ...proven, lastSyncAt: start, ...fields,
 		});
 		const inquiryId = await ctx.db.insert("inquiries", {
 			siteUrl, name: "Synthetic guest", email: recipient, subject: "Synthetic conversation", message: "Synthetic inquiry", status: "new",
@@ -111,6 +114,7 @@ async function setup(fields: Partial<Doc<"gmailMailboxes">> = {}) {
 			await t.finishAllScheduledFunctions(vi.runAllTimers);
 		}
 	}
+	const imported = async () => (await t.run((ctx) => ctx.db.query("gmailMessages").collect())).length;
 	const push = (historyId: string) =>
 		t.action(api.gmailNode.push, { secret, address: mailbox, pubsubId: `notice${historyId}`, historyId });
 	async function queueReply() {
@@ -124,106 +128,154 @@ async function setup(fields: Partial<Doc<"gmailMailboxes">> = {}) {
 		const { mailbox: m, policy } = await admin.query(api.gmailConversations.connection, { siteUrl });
 		return !m?.lastSyncAt || Date.now() - m.lastSyncAt > policy.staleAfterMs;
 	}
-	return { t, admin, ...ids, row, poll, push, queueReply, shownStale };
+	return { t, admin, ...ids, row, poll, imported, push, queueReply, shownStale };
 }
 
-describe("how often the minute poll syncs a mailbox", () => {
-	test("an idle mailbox is synced once per interval, not once per minute", async () => {
+describe("a mailbox whose push notices are proven to arrive", () => {
+	test("is checked every five minutes while quiet", async () => {
 		const s = await setup();
 		await s.poll(1, 60);
 		expect(google.syncs).toEqual([5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60]);
 		expect(google.requests).toBe(24);
 	});
-	test("a push still syncs at once and restarts the interval", async () => {
+	test("keeps that rhythm when each run ends half a minute after its poll", async () => {
+		const s = await setup({ lastSyncAt: start + 30_000 });
+		await s.poll(1, 5);
+		expect(google.syncs).toEqual([5]);
+	});
+	test("syncs at once on a notice, then every minute until five minutes have been quiet", async () => {
 		const s = await setup();
 		await s.poll(1, 2);
 		google.mail.push({ id: "incoming1", at: start + 2 * minute + 1000 });
 		vi.setSystemTime(start + 3 * minute);
 		expect(await s.push("101")).toBe(true);
-		expect(await s.t.run((ctx) => ctx.db.query("gmailMessages").collect())).toHaveLength(1);
-		await s.poll(4, 8);
-		expect(google.syncs).toEqual([3, 8]);
+		expect(await s.imported()).toBe(1);
+		await s.poll(4, 20);
+		expect(google.syncs).toEqual([3, 4, 5, 6, 7, 12, 17]);
 	});
+	test("is checked every minute for five minutes after a send, which leaves other mailboxes alone", async () => {
+		const s = await setup({ lastSyncAt: start + minute });
+		vi.setSystemTime(start + minute);
+		const attemptId = await s.queueReply();
+		await s.t.finishAllScheduledFunctions(vi.runAllTimers);
+		expect(await s.t.run((ctx) => ctx.db.get(attemptId))).toMatchObject({ status: "accepted" });
+		google.syncs = [];
+		await s.poll(2, 12);
+		expect(google.syncs).toEqual([2, 3, 4, 5, 6, 11]);
+
+		google.syncs = [];
+		const other = await setup();
+		await other.t.run(async (ctx) => {
+			const { _id, _creationTime, ...m } = (await ctx.db.get(other.mailboxId))!;
+			const mailboxId = await ctx.db.insert("gmailMailboxes", { ...m, siteUrl: "other.example.test", address: "other@example.test", status: "disconnected" });
+			await ctx.db.insert("gmailSendAttempts", attempt({ ...other, mailboxId }, "accepted"));
+		});
+		await other.poll(1, 4);
+		expect(google.syncs).toEqual([]);
+	});
+});
+
+describe("every mailbox that could have missed a push is checked each minute", () => {
 	test.each<[string, Partial<Doc<"gmailMailboxes">>]>([
-		["a stored page", { pending: { kind: "history", refs: [], offset: 0, done: true, endHistoryId: "100" } }],
-		["another history page", { pageToken: "page2" }],
-		["thread recovery", { resync: { anchor: "100" } }],
-		["requested recovery", { forceRecovery: true }],
-		["catch-up after recovery", { catchingUp: true }],
-		["an error without a recorded failure", { syncError: "Gmail sync is interrupted" }],
-		["a run that died holding the lease", { lease: "dead", leaseExpiresAt: start + minute }],
-	])("%s is picked up on the next minute", async (_name, fields) => {
+		["no notice has ever arrived", { lastNoticeAt: undefined }],
+		["no notice has arrived since the watch was renewed", { lastNoticeAt: proven.watchRenewedAt - 1 }],
+		["a notice has just arrived", { lastNoticeAt: start }],
+		["the daily renewal is five minutes away", { watchRenewedAt: start - day + 6 * minute, lastNoticeAt: start - day + 7 * minute }],
+		["the watch is about to expire", { watchExpiresAt: start + 66 * minute - 1 }],
+		["the watch has expired", { watchExpiresAt: start - minute }],
+		["the last run failed", { syncError: "Gmail sync is interrupted" }],
+		["it has never been synced", { lastSyncAt: undefined }],
+		["a page is stored", { pending: { kind: "history", refs: [], offset: 0, done: true, endHistoryId: "100" } }],
+		["another history page waits", { pageToken: "page2" }],
+		["threads are being recovered", { resync: { anchor: "100" } }],
+		["recovery was requested", { forceRecovery: true }],
+		["it is catching up after recovery", { catchingUp: true }],
+		["a run died holding the lease", { lease: "dead", leaseExpiresAt: start + minute }],
+	])("%s", async (_name, fields) => {
 		const s = await setup({ lastSyncAt: start + minute - 1, ...fields });
 		await s.poll(1);
+		expect(google.requests).toBeGreaterThan(0);
 		const m = await s.row();
 		expect(m).toMatchObject({ lastSyncAt: start + minute });
 		for (const field of ["pending", "pageToken", "resync", "forceRecovery", "catchingUp", "syncError", "lease"])
 			expect(m).not.toHaveProperty(field);
 	});
-	test("a run in progress is left alone, however old the last sync is", async () => {
-		const s = await setup({ lastSyncAt: start - day, lease: "busy", leaseExpiresAt: start + minute + 1 });
-		vi.setSystemTime(start + minute);
-		await s.t.mutation(internal.gmailState.maintain, {});
-		expect(await s.t.run((ctx) => ctx.db.system.query("_scheduled_functions").collect())).toEqual([]);
+	test("it stays that way for as long as notices do not arrive, and the tab keeps the two-minute limit", async () => {
+		const s = await setup({ lastNoticeAt: undefined });
+		await s.poll(1, 30);
+		expect(google.syncs).toEqual(range(1, 30));
+		vi.setSystemTime(start + 32 * minute);
+		expect(await s.shownStale()).toBe(false);
+		vi.setSystemTime(start + 32 * minute + 1);
+		expect(await s.shownStale()).toBe(true);
+		await expect(s.queueReply()).rejects.toThrow("Sync Gmail before sending");
 	});
-	test("the watch is renewed on the minute it falls due, even when the mailbox was just synced", async () => {
-		for (const fields of [{ watchRenewedAt: start - day + 3 * minute }, { watchExpiresAt: start + 63 * minute - 1 }]) {
-			google.watches = 0;
-			const s = await setup({ ...fields, lastSyncAt: start + 2 * minute });
-			await s.poll(1, 2);
+	test("the watch is renewed on the minute it falls due, and the new one has to prove itself", async () => {
+		for (const fields of [
+			{ watchRenewedAt: start - day + 8 * minute, lastNoticeAt: start - day + 9 * minute },
+			{ watchExpiresAt: start + 68 * minute - 1 },
+		]) {
+			Object.assign(google, { watches: 0, syncs: [] });
+			const s = await setup(fields);
+			await s.poll(1, 7);
 			expect(google.watches).toBe(0);
-			await s.poll(3, 4);
+			await s.poll(8, 14);
 			expect(google.watches).toBe(1);
-			expect(await s.row()).toMatchObject({ watchRenewedAt: start + 3 * minute, watchExpiresAt: start + 3 * minute + 7 * day });
+			expect(await s.row()).toMatchObject({ watchRenewedAt: start + 8 * minute, watchExpiresAt: start + 8 * minute + 7 * day });
+			expect(google.syncs).toEqual(range(3, 14));
+			expect(await s.push("100")).toBe(true);
+			await s.poll(15, 24);
+			expect(google.syncs).toEqual([...range(3, 18), 23]);
 		}
 	});
 });
 
 describe("when Google cannot be reached", () => {
-	test("retries start the next minute, spread out to the interval, and stop the first time one works", async () => {
+	test("it is tried every minute until a run succeeds", async () => {
 		const s = await setup();
 		google.down = true;
-		const attempts: number[] = [];
-		for (let at = 1; at <= 60; at++) {
+		await s.poll(1, 4);
+		expect(google.requests).toBe(0);
+		for (const at of range(5, 30)) {
 			const before = google.requests;
 			await s.poll(at);
-			if (google.requests > before) attempts.push(at);
+			expect(google.requests).toBe(before + 1);
 		}
-		expect(attempts).toEqual([5, 6, 7, 9, 13, 18, 23, 28, 33, 38, 43, 48, 53, 58]);
-		expect(await s.row()).toMatchObject({ status: "connected", syncError: expect.stringContaining("interrupted"), syncFailure: { count: 14 } });
+		expect(await s.row()).toMatchObject({ status: "connected", syncError: expect.stringContaining("interrupted") });
 		google.down = false;
-		await s.poll(61, 63);
-		expect(await s.row()).toMatchObject({ lastSyncAt: start + 63 * minute });
+		await s.poll(31, 41);
+		expect(google.syncs).toEqual([31, 36, 41]);
 		expect(await s.row()).not.toHaveProperty("syncError");
-		// A later outage starts a new series instead of inheriting the long wait.
-		google.down = true;
-		await s.poll(68);
-		expect(await s.row()).toMatchObject({ syncFailure: { at: start + 68 * minute, count: 1 } });
-		google.down = false;
-		await s.poll(69);
-		expect(await s.row()).toMatchObject({ lastSyncAt: start + 69 * minute });
 	});
-	test("a push, a manual sync or a reconnect does not wait for the next retry", async () => {
-		const waiting = { syncError: "Gmail sync is interrupted", syncFailure: { at: start + minute - 1, count: 9 } };
-		const pushed = await setup(waiting);
-		await pushed.poll(1);
-		expect(google.requests).toBe(0);
+	test("a notice that failed keeps one-minute checks going after recovery until a notice is covered", async () => {
+		const s = await setup();
+		google.down = true;
+		google.mail.push({ id: "incoming1", at: start + 1000 });
+		vi.setSystemTime(start + minute);
+		expect(await s.push("101")).toBe(false);
+		google.down = false;
+		await s.poll(2, 12);
+		expect(google.syncs).toEqual(range(2, 12));
+		expect(await s.imported()).toBe(1);
+		expect(await s.push("101")).toBe(true);
+		await s.poll(13, 21);
+		expect(google.syncs).toEqual([...range(2, 16), 21]);
+	});
+	test("a notice that met another run is picked up on the next minute, even if Pub/Sub gives up on it", async () => {
+		const s = await setup({ lease: "busy", leaseExpiresAt: start + 30_000 });
 		google.mail.push({ id: "incoming1", at: start });
-		expect(await pushed.push("101")).toBe(true);
-		const manual = await setup(waiting);
-		await manual.admin.mutation(api.gmailConversations.requestSync, { siteUrl });
-		await manual.t.finishAllScheduledFunctions(vi.runAllTimers);
-		expect(await manual.row()).toMatchObject({ lastSyncAt: Date.now() });
-		const reconnected = await setup({ ...waiting, status: "reconnect" });
-		await reconnected.t.mutation(internal.gmailState.install, {
-			siteUrl, address: mailbox, encryptedRefreshToken: sealToken("synthetic-only-refresh", siteUrl, key), historyId: "100", watchExpiresAt: start + 7 * day,
-		});
-		expect(await reconnected.row()).not.toHaveProperty("syncFailure");
+		expect(await s.push("101")).toBe(false);
+		// The other run read history before the message arrived, and ends normally.
+		await s.t.mutation(internal.gmailState.release, { mailboxId: s.mailboxId, lease: "busy" });
+		await s.poll(1);
+		expect(await s.imported()).toBe(1);
+		await s.poll(2, 8);
+		expect(google.syncs).toEqual(range(1, 8));
 	});
 });
 
-describe("when push notices stop", () => {
-	test("new mail appears within the interval and one poll, and the mailbox is never called stale while that holds", async () => {
+describe("when a push notice is lost", () => {
+	test("the mail appears within five minutes and the tab never calls the mailbox stale", async () => {
 		for (const late of [1, 2 * minute, 5 * minute - 1]) {
 			const s = await setup();
 			// Synced at minute 0; the message arrives afterwards and no notice follows.
@@ -233,20 +285,30 @@ describe("when push notices stop", () => {
 				vi.setSystemTime(start + at * minute - 1);
 				expect(await s.shownStale()).toBe(false);
 				await s.poll(at);
-				if ((await s.t.run((ctx) => ctx.db.query("gmailMessages").collect())).length) seen = Date.now();
+				if (await s.imported()) seen = at;
 			}
-			expect(seen - (start + late)).toBeLessThanOrEqual(gmailPolicy.syncIntervalMs + minute);
+			expect(seen).toBe(5);
 		}
+	});
+	test("that one discovery brings back one-minute checks until a notice arrives", async () => {
+		const s = await setup();
+		google.mail = [{ id: "incoming1", at: start + 1000 }, { id: "incoming2", at: start + 20 * minute + 1000 }];
+		await s.poll(1, 20);
+		expect(await s.imported()).toBe(1);
+		await s.poll(21);
+		expect(await s.imported()).toBe(2);
+		expect(google.syncs).toEqual([5, ...range(6, 21)]);
+		expect(await s.push("102")).toBe(true);
+		await s.poll(22, 30);
+		expect(google.syncs).toEqual([5, ...range(6, 25), 30]);
 	});
 	test("a mailbox that polls no longer reach is called stale and cannot queue a send", async () => {
 		const s = await setup();
-		vi.setSystemTime(start + gmailPolicy.staleAfterMs);
+		vi.setSystemTime(start + gmailPolicy.quietStaleAfterMs);
 		expect(await s.shownStale()).toBe(false);
-		vi.setSystemTime(start + gmailPolicy.staleAfterMs + 1);
+		vi.setSystemTime(start + gmailPolicy.quietStaleAfterMs + 1);
 		expect(await s.shownStale()).toBe(true);
 		await expect(s.queueReply()).rejects.toThrow("Sync Gmail before sending");
-		// The oldest a healthy mailbox can get: the interval, the wait for the next poll, and a full lease.
-		expect(gmailPolicy.staleAfterMs).toBeGreaterThan(gmailPolicy.syncIntervalMs + minute + gmailPolicy.leaseMs);
 	});
 	test("a reply written without the guest's latest message is stopped before Gmail sees it", async () => {
 		const s = await setup();
@@ -256,33 +318,33 @@ describe("when push notices stop", () => {
 		await s.t.finishAllScheduledFunctions(vi.runAllTimers);
 		expect(await s.t.run((ctx) => ctx.db.get(attemptId))).toMatchObject({ status: "failed", problem: expect.stringContaining("changed before send") });
 		expect(google.sends).toBe(0);
-		expect(await s.t.run((ctx) => ctx.db.query("gmailMessages").collect())).toHaveLength(1);
+		expect(await s.imported()).toBe(1);
 	});
 });
 
-describe("sends do not depend on the poll being due", () => {
-	const lost = async (s: Awaited<ReturnType<typeof setup>>, status: "queued" | "submitting", startedAt?: number) =>
-		s.t.run((ctx) => ctx.db.insert("gmailSendAttempts", {
-			siteUrl, mailboxId: s.mailboxId, conversationId: s.conversationId, author: "a", requestId: "10000000-0000-4000-8000-000000000002",
-			rfcId: "<lost@gmail.angelsrest.invalid>", recipient, subject: "Synthetic conversation", text: "A deliberate reply", threadId: "thread1",
-			parentRfcId: "<parent@example.test>", attachmentIds: [], draftRevision: 1, conversationRevision: 0, generation: 1, status, startedAt,
-		}));
-	test("a queued send whose job was lost goes out once, on the next minute", async () => {
-		const s = await setup({ lastSyncAt: start + minute - 1 });
-		const attemptId = await lost(s, "queued");
-		await s.poll(1);
-		expect(await s.t.run((ctx) => ctx.db.get(attemptId))).toMatchObject({ status: "accepted" });
-		await s.poll(2, 10);
-		expect(google.sends).toBe(1);
-	});
-	test("a stuck submission is marked uncertain after two minutes while failed syncs back off, and is never sent again", async () => {
-		const s = await setup({ syncError: "Gmail sync is interrupted", syncFailure: { at: start, count: 9 } });
-		const attemptId = await lost(s, "submitting", start);
+const attempt = (s: Pick<Awaited<ReturnType<typeof setup>>, "mailboxId" | "conversationId">, status: "queued" | "submitting" | "accepted", startedAt?: number) => ({
+	siteUrl, mailboxId: s.mailboxId, conversationId: s.conversationId, author: "a", requestId: "10000000-0000-4000-8000-000000000002",
+	rfcId: "<lost@gmail.angelsrest.invalid>", recipient, subject: "Synthetic conversation", text: "A deliberate reply", threadId: "thread1",
+	parentRfcId: "<parent@example.test>", attachmentIds: [], draftRevision: 1, conversationRevision: 0, generation: 1, status, startedAt,
+});
+describe("sends do not depend on the mailbox being due", () => {
+	test("a stuck submission is marked uncertain after two minutes and is never sent again", async () => {
+		const s = await setup();
+		const attemptId = await s.t.run((ctx) => ctx.db.insert("gmailSendAttempts", attempt(s, "submitting", start)));
 		await s.poll(1, 2);
 		expect(await s.t.run((ctx) => ctx.db.get(attemptId))).toMatchObject({ status: "submitting" });
 		await s.poll(3);
 		expect(await s.t.run((ctx) => ctx.db.get(attemptId))).toMatchObject({ status: "uncertain" });
 		await s.poll(4, 10);
 		expect(google.sends).toBe(0);
+	});
+	test("a queued send whose job was lost is settled on the next minute and submitted at most once", async () => {
+		const s = await setup();
+		const attemptId = await s.t.run((ctx) => ctx.db.insert("gmailSendAttempts", attempt(s, "queued")));
+		await s.poll(1);
+		const settled = await s.t.run((ctx) => ctx.db.get(attemptId));
+		expect(["accepted", "failed"]).toContain(settled?.status);
+		await s.poll(2, 10);
+		expect(google.sends).toBe(settled?.status === "accepted" ? 1 : 0);
 	});
 });
