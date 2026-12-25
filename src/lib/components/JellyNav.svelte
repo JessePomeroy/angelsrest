@@ -40,7 +40,7 @@ import {
 	type IconScene,
 } from "./jelly-nav/iconDrift";
 import { createInnerIcons, stepInnerIcons } from "./jelly-nav/innerIcons";
-import type { RestingMessage, RestingReport } from "./jelly-nav/resting.worker";
+import type { RestingMessage, RestingReport } from "./jelly-nav/iconDrift.worker";
 import type { WaterSurface } from "./jelly-nav/surface";
 
 let { bottomInset = 0 }: { bottomInset?: number } = $props();
@@ -53,8 +53,6 @@ $effect(() => {
 
 const POSITION_KEY = "angelsrest-water-nav-position";
 const SURFACE_SIZE = 320;
-// A lost GPU context earns the worker one more try; then the page keeps drawing.
-const MAX_REST_FAILURES = 2;
 const links = [
 	{ label: "Gallery", href: "/gallery", icon: ImageIcon },
 	{ label: "Shop", href: "/shop", icon: ShoppingBagIcon },
@@ -66,13 +64,11 @@ const links = [
 
 let trigger: HTMLButtonElement;
 let canvas: HTMLCanvasElement;
-// A worker draws the resting water and icons on these, so an untouched sphere
-// needs no page frames. Animating the icons with CSS would not do: while a lazy
-// image is pending, Chromium runs a page frame for every animated transform.
-let restingWater = $state<HTMLCanvasElement>();
-let restingIcons = $state<HTMLCanvasElement>();
-let restingKey = $state(0);
-let restingIconSide = $state(2 * DOCK_RADIUS);
+// A worker draws the icons here once nothing else moves, so an untouched sphere
+// needs no page frames. Animating them with CSS would not do: while a lazy image
+// is pending, Chromium runs a page frame for every animated transform.
+let iconCanvas: HTMLCanvasElement;
+let iconCanvasSide = $state(2 * DOCK_RADIUS);
 let resting = $state(false);
 let lensCanvas: HTMLCanvasElement;
 let lensVisible = $state(false);
@@ -316,15 +312,27 @@ onMount(() => {
 	});
 	themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ["class", "data-time-period"] });
 
+	// Nothing moves any more but the ripples, and the icons that the worker draws.
+	let atRest = false;
+	let rippleTimer: ReturnType<typeof setTimeout> | undefined;
+	let water: Parameters<WaterSurface["draw"]>[0];
 	let drift: IconDrift | null = null;
-	let restWorker: Worker | null = null;
-	let restFailures = 0;
+	let iconWorker: Worker | null = null;
+	let iconWorkerFailed = false;
 	let lastRest = 0;
 	let requestedRest = 0;
-	function postRest(message: RestingMessage) { restWorker?.postMessage(message); }
-	function cancelRest() {
-		if (requestedRest) postRest({ scene: null });
+	function postIcons(message: RestingMessage) { iconWorker?.postMessage(message); }
+	function stopFrames() {
+		cancelAnimationFrame(animation);
+		clearTimeout(rippleTimer);
+		animation = 0;
+	}
+	function leaveRest() {
+		if (requestedRest) postIcons({ icons: null });
 		requestedRest = 0;
+		if (!atRest) return;
+		atRest = false;
+		stopFrames();
 	}
 	// Carry on from the icon positions the worker is showing.
 	function resumeIcons() {
@@ -339,7 +347,7 @@ onMount(() => {
 		if (!outlines) return null;
 		const pixelRatio = window.devicePixelRatio * (visualViewport?.scale ?? 1);
 		const size = Math.ceil(2 * DOCK_RADIUS * pixelRatio);
-		restingIconSide = size / pixelRatio;
+		iconCanvasSide = size / pixelRatio;
 		return {
 			drift: { icons: floatingIcons, start: lastTime, step: 0 },
 			outlines,
@@ -350,46 +358,55 @@ onMount(() => {
 			pixelRatio,
 		};
 	}
-	function startRestWorker() {
-		if (!restingWater || !restingIcons) return;
-		restWorker = startCanvasWorker(
-			[restingWater, restingIcons],
-			() => new Worker(new URL("./jelly-nav/resting.worker.ts", import.meta.url), { type: "module" }),
+	function startIconWorker() {
+		iconWorker = startCanvasWorker(
+			iconCanvas,
+			() => new Worker(new URL("./jelly-nav/iconDrift.worker.ts", import.meta.url), { type: "module" }),
 			() => {
-				restWorker = null;
-				restFailures++;
-				restingKey++;
-				requestedRest = 0;
+				iconWorker = null;
+				iconWorkerFailed = true;
 				requestFrame();
 			},
 		);
-		if (restWorker) restWorker.onmessage = ({ data }: MessageEvent<RestingReport>) => {
+		iconWorkerFailed = !iconWorker;
+		if (iconWorker) iconWorker.onmessage = ({ data }: MessageEvent<RestingReport>) => {
 			if (data.id !== requestedRest) return;
-			// The worker shows everything; no page frame is needed until requestFrame.
 			drift = data.drift;
 			resting = true;
-			cancelAnimationFrame(animation);
-			animation = 0;
+			atRest = true;
 		};
 	}
-	// The page keeps drawing until the worker's copy is ready, or for good without one.
-	function requestRest() {
-		if (requestedRest || restFailures >= MAX_REST_FAILURES) return;
-		const water = rendered && surface ? surface.scene() : null;
-		const icons = expanded ? null : iconScene();
-		const complete = (water || !rendered) && (icons || expanded);
-		if (complete && !restWorker) startRestWorker();
-		if (!complete || !restWorker) {
-			restFailures = MAX_REST_FAILURES;
+	function rest() {
+		if (expanded) {
+			// The open menu shows no drifting icons.
+			atRest = true;
+			return;
+		}
+		// The page keeps drawing them until the worker does, or for good without one.
+		if (requestedRest || iconWorkerFailed) return;
+		const icons = iconScene();
+		if (icons && !iconWorker) startIconWorker();
+		if (!icons || !iconWorker) {
+			iconWorkerFailed = true;
 			return;
 		}
 		requestedRest = ++lastRest;
-		postRest({ scene: { id: requestedRest, timeOrigin: performance.timeOrigin, water, icons } });
+		postIcons({ icons: { ...icons, id: requestedRest, timeOrigin: performance.timeOrigin } });
+	}
+	function ripple(time: number) {
+		if (!rendered || !surface) return;
+		rendered = surface.draw({ ...water, time: time / 1000 });
+		// 25ms is every second frame of a 60Hz display: the idle branch's 30fps draw budget.
+		rippleTimer = setTimeout(() => { animation = requestAnimationFrame(animate); }, 25);
 	}
 
 	function animate(time: number) {
 		animation = 0;
 		if (disposed || document.hidden) return;
+		if (atRest) {
+			ripple(time);
+			return;
+		}
 		resumeIcons();
 		resting = false;
 		const moving = time < activeUntil || dragging || flying
@@ -475,7 +492,7 @@ onMount(() => {
 			stepSpring(flow, { x: clamp(center.vx, -700, 700), y: clamp(center.vy, -700, 700) }, dt, 65, 12);
 			stepSpring(compression, pressure, dt, 240, 20);
 		}
-		rendered = surface?.draw({
+		water = {
 			...frame,
 			velocity: { x: flow.x, y: flow.y },
 			compression: { x: compression.x, y: compression.y },
@@ -485,11 +502,14 @@ onMount(() => {
 			agitation: reducedMotion ? 0 : Math.min(1, Math.hypot(center.vx, center.vy) / 500 + Math.abs(openness.vx) * 0.3 + absorption * 0.65 + (dragging ? 0.25 : 0)),
 			dark,
 			warmth,
-		}) ?? false;
+		};
+		rendered = surface?.draw(water) ?? false;
 		if (!moving) scheduleLens();
-		if (reducedMotion) return;
-		animation = requestAnimationFrame(animate);
-		if (!moving) requestRest();
+		// Ambient motion stays alive within the idle branch's 30fps draw budget.
+		if (!reducedMotion) {
+			animation = requestAnimationFrame(animate);
+			if (!moving) rest();
+		}
 	}
 
 	function stopLens() {
@@ -509,7 +529,7 @@ onMount(() => {
 
 	requestFrame = () => {
 		stopLens();
-		cancelRest();
+		leaveRest();
 		activeUntil = performance.now() + 1800;
 		if (!animation && !document.hidden) {
 			lastTime = 0;
@@ -523,9 +543,8 @@ onMount(() => {
 			flight = null;
 			flying = false;
 			savePosition();
-			cancelAnimationFrame(animation);
-			animation = 0;
-			cancelRest();
+			leaveRest();
+			stopFrames();
 			resumeIcons();
 		} else requestFrame();
 	}
@@ -552,8 +571,8 @@ onMount(() => {
 		window.removeEventListener("scroll", scrollDetails, true);
 		trigger.removeEventListener("touchstart", preventNativeTouch);
 		trigger.removeEventListener("touchmove", preventNativeTouch);
-		cancelAnimationFrame(animation);
-		restWorker?.terminate();
+		stopFrames();
+		iconWorker?.terminate();
 		requestFrame = () => {};
 		prepareSurface = () => {};
 		window.removeEventListener("resize", measure);
@@ -610,11 +629,6 @@ onMount(() => {
 	<canvas bind:this={canvas} class="water-surface" aria-hidden="true"
 		style:width={`${SURFACE_SIZE}px`} style:height={`${SURFACE_SIZE}px`}
 		style:transform={`translate3d(${frame.center.x - SURFACE_SIZE / 2}px, ${frame.center.y - SURFACE_SIZE / 2}px, 0)`}></canvas>
-	{#key restingKey}
-		<canvas bind:this={restingWater} class="resting-surface" aria-hidden="true"
-			style:width={`${SURFACE_SIZE}px`} style:height={`${SURFACE_SIZE}px`}
-			style:transform={`translate3d(${frame.center.x - SURFACE_SIZE / 2}px, ${frame.center.y - SURFACE_SIZE / 2}px, 0)`}></canvas>
-	{/key}
 	<nav aria-label="Mobile navigation" onfocusout={(event) => {
 		if (event.relatedTarget instanceof Node && !event.currentTarget.contains(event.relatedTarget)) close();
 	}}>
@@ -629,10 +643,8 @@ onMount(() => {
 			onlostpointercapture={(event) => { if (pointer?.id === event.pointerId) finishPointer(true); }}
 			oncontextmenu={(event) => event.preventDefault()}
 			onkeydown={keyboardMove} onclick={activate}>
-			{#key restingKey}
-				<canvas bind:this={restingIcons} class="resting-icons" aria-hidden="true"
-					style:width={`${restingIconSide}px`} style:height={`${restingIconSide}px`}></canvas>
-			{/key}
+			<canvas bind:this={iconCanvas} class="resting-icons" aria-hidden="true"
+				style:width={`${iconCanvasSide}px`} style:height={`${iconCanvasSide}px`}></canvas>
 			{#if expanded}
 				<XIcon size={16} strokeWidth={1.25} />
 			{:else}
@@ -696,8 +708,8 @@ onMount(() => {
 	.photo-lens { position: absolute; left: 0; top: 0; width: 80px; height: 80px; border-radius: 50%; opacity: 0; transition: opacity 600ms ease; pointer-events: none; mask-image: radial-gradient(circle, black 45%, transparent 70%); }
 	.photo-lens.visible { opacity: .5; visibility: visible; }
 	.dragging .photo-lens, .flying .photo-lens, .expanded .photo-lens { opacity: 0; transition: none; }
-	.water-surface, .resting-surface { opacity: 0; position: absolute; left: 0; top: 0; pointer-events: none; }
-	.rendered:not(.resting) .water-surface, .rendered.resting .resting-surface { opacity: 1; }
+	.water-surface { opacity: 0; position: absolute; left: 0; top: 0; pointer-events: none; }
+	.rendered .water-surface { opacity: 1; }
 	.sphere, .destination {
 		display: flex; align-items: center; justify-content: center;
 		border: 0; border-radius: 50%; color: #273234;

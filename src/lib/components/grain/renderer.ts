@@ -7,24 +7,24 @@ export interface GrainRenderer {
 	dispose(): void;
 }
 
-/** Draws the grain. Runs in the grain worker, or on the page where that is unavailable. */
-export function createGrainRenderer(
-	canvas: HTMLCanvasElement | OffscreenCanvas,
-): GrainRenderer | null {
-	const context = canvas.getContext("webgl", {
-		alpha: true,
-		premultipliedAlpha: false,
-	}) as WebGLRenderingContext | null;
-	if (!context) return null;
-	const gl = context;
+/**
+ * Compiles the grain without blocking and passes `onReady` a function that draws
+ * one frame. Returns a function that releases it all, or null when that fails.
+ */
+function buildGrain(
+	gl: WebGLRenderingContext,
+	onReady: (draw: () => void) => void,
+): (() => void) | null {
 	const vs = gl.createShader(gl.VERTEX_SHADER);
 	const fs = gl.createShader(gl.FRAGMENT_SHADER);
 	const prog = gl.createProgram();
 	const buf = gl.createBuffer();
-	let resourcesReleased = false;
-	function releaseResources() {
-		if (resourcesReleased) return;
-		resourcesReleased = true;
+	let compilationFrame: number | undefined;
+	let released = false;
+	function release() {
+		if (released) return;
+		released = true;
+		if (compilationFrame !== undefined) cancelAnimationFrame(compilationFrame);
 		// biome-ignore lint/correctness/useHookAtTopLevel: WebGL call, not a React hook
 		gl.useProgram(null);
 		gl.bindBuffer(gl.ARRAY_BUFFER, null);
@@ -34,7 +34,7 @@ export function createGrainRenderer(
 		if (fs) gl.deleteShader(fs);
 	}
 	if (!vs || !fs || !prog || !buf) {
-		releaseResources();
+		release();
 		return null;
 	}
 	// Enable parallel mode before queuing shader work; late activation can still stall.
@@ -68,36 +68,9 @@ export function createGrainRenderer(
 	gl.attachShader(prog, fs);
 	gl.linkProgram(prog);
 
-	let seedLoc: WebGLUniformLocation | null = null;
-	let initialized = false;
-	let active = false;
-	let disposed = false;
-	let size = { width: 0, height: 0 };
-	let compilationFrame: number | undefined;
-	let frame: ReturnType<typeof setTimeout> | undefined;
-
-	function draw() {
-		gl.uniform1f(seedLoc, Math.random() * 100);
-		gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-	}
-	function applySize() {
-		if (!initialized || !size.width) return;
-		canvas.width = size.width;
-		canvas.height = size.height;
-		gl.viewport(0, 0, size.width, size.height);
-		draw();
-	}
-	function render() {
-		draw();
-		frame = setTimeout(render, FRAME_INTERVAL);
-	}
-	function schedule() {
-		if (frame !== undefined) clearTimeout(frame);
-		frame = initialized && active ? setTimeout(render, FRAME_INTERVAL) : undefined;
-	}
 	function initialize() {
 		compilationFrame = undefined;
-		if (disposed || !vs || !fs) return;
+		if (released || !vs || !fs) return;
 		// Shader status queries can stall the thread. Poll readiness first when supported.
 		if (parallel && !gl.getProgramParameter(prog, parallel.COMPLETION_STATUS_KHR)) {
 			compilationFrame = requestAnimationFrame(initialize);
@@ -108,26 +81,82 @@ export function createGrainRenderer(
 			!gl.getShaderParameter(fs, gl.COMPILE_STATUS) ||
 			!gl.getProgramParameter(prog, gl.LINK_STATUS)
 		) {
-			releaseResources();
+			release();
 			return;
 		}
 		// biome-ignore lint/correctness/useHookAtTopLevel: WebGL call, not a React hook
 		gl.useProgram(prog);
-		seedLoc = gl.getUniformLocation(prog, "seed");
+		const seedLoc = gl.getUniformLocation(prog, "seed");
 		gl.bindBuffer(gl.ARRAY_BUFFER, buf);
 		gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
 		const pLoc = gl.getAttribLocation(prog, "p");
 		if (pLoc < 0) {
-			releaseResources();
+			release();
 			return;
 		}
 		gl.enableVertexAttribArray(pLoc);
 		gl.vertexAttribPointer(pLoc, 2, gl.FLOAT, false, 0, 0);
-		initialized = true;
-		applySize();
-		schedule();
+		onReady(() => {
+			gl.uniform1f(seedLoc, Math.random() * 100);
+			gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+		});
 	}
 	initialize();
+	return release;
+}
+
+/** Draws the grain. Runs in the grain worker, or on the page where that is unavailable. */
+export function createGrainRenderer(
+	canvas: HTMLCanvasElement | OffscreenCanvas,
+): GrainRenderer | null {
+	const context = canvas.getContext("webgl", {
+		alpha: true,
+		premultipliedAlpha: false,
+	}) as WebGLRenderingContext | null;
+	if (!context) return null;
+	const gl = context;
+	let active = false;
+	let size = { width: 0, height: 0 };
+	let draw: (() => void) | null = null;
+	let frame: ReturnType<typeof setTimeout> | undefined;
+
+	function applySize() {
+		if (!draw || !size.width) return;
+		canvas.width = size.width;
+		canvas.height = size.height;
+		gl.viewport(0, 0, size.width, size.height);
+		draw();
+	}
+	function render() {
+		draw?.();
+		frame = setTimeout(render, FRAME_INTERVAL);
+	}
+	function schedule() {
+		if (frame !== undefined) clearTimeout(frame);
+		frame = draw && active ? setTimeout(render, FRAME_INTERVAL) : undefined;
+	}
+	const build = () =>
+		buildGrain(gl, (next) => {
+			draw = next;
+			applySize();
+			schedule();
+		});
+	let release = build();
+	if (!release) return null;
+
+	// A phone may take the GPU away from a page in the background. Everything made
+	// with the lost context is gone, so start over once it returns.
+	const lost = (event: Event) => {
+		event.preventDefault();
+		release?.();
+		draw = null;
+		schedule();
+	};
+	const restored = () => {
+		release = build();
+	};
+	canvas.addEventListener("webglcontextlost", lost);
+	canvas.addEventListener("webglcontextrestored", restored);
 
 	return {
 		resize(width, height) {
@@ -139,11 +168,11 @@ export function createGrainRenderer(
 			schedule();
 		},
 		dispose() {
-			disposed = true;
-			if (compilationFrame !== undefined) cancelAnimationFrame(compilationFrame);
-			if (frame !== undefined) clearTimeout(frame);
-			frame = undefined;
-			releaseResources();
+			canvas.removeEventListener("webglcontextlost", lost);
+			canvas.removeEventListener("webglcontextrestored", restored);
+			release?.();
+			draw = null;
+			schedule();
 		},
 	};
 }

@@ -12,6 +12,7 @@
 <script lang="ts">
 import { onMount, tick } from "svelte";
 import { startCanvasWorker } from "./canvasWorker";
+import type { GrainMessage } from "./grain/grain.worker";
 import { createGrainRenderer, type GrainRenderer } from "./grain/renderer";
 
 let canvas = $state<HTMLCanvasElement>();
@@ -35,6 +36,7 @@ onMount(() => {
 		resize();
 		syncMotion();
 	}
+	// The first canvas may belong to a worker, so the page draws on a new one.
 	async function drawOnPage() {
 		renderer = null;
 		canvasKey++;
@@ -43,17 +45,18 @@ onMount(() => {
 	}
 
 	const worker = startCanvasWorker(
-		[canvas],
+		canvas,
 		() => new Worker(new URL("./grain/grain.worker.ts", import.meta.url), { type: "module" }),
 		drawOnPage,
 	);
-	start(worker
-		? {
-			resize: (width, height) => worker.postMessage({ width, height }),
-			run: (active) => worker.postMessage({ active }),
+	if (worker) {
+		const post = (message: GrainMessage) => worker.postMessage(message);
+		start({
+			resize: (width, height) => post({ width, height }),
+			run: (active) => post({ active }),
 			dispose: () => worker.terminate(),
-		}
-		: createGrainRenderer(canvas));
+		});
+	} else void drawOnPage();
 	window.addEventListener("resize", resize, { passive: true });
 	motion.addEventListener("change", syncMotion);
 	document.addEventListener("visibilitychange", syncMotion);

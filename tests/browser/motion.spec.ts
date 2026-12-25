@@ -233,15 +233,47 @@ test("grain draws in a worker that leaves with the component", async ({ page, br
 	await expect.poll(() => page.workers().length).toBe(0);
 });
 
-test("grain draws on the page when its worker cannot load", async ({ page }) => {
-	await page.route("**/grain.worker*", route => route.abort());
+for (const [failure, script] of [
+	["cannot load", null],
+	["has no WebGL", "OffscreenCanvas.prototype.getContext = () => null;"],
+	["fails while it draws", "WebGLRenderingContext.prototype.drawArrays = () => { throw new Error('synthetic failure'); };"],
+] as const) {
+	test(`grain draws on a new page canvas when its worker ${failure}`, async ({ page, browserName }) => {
+		test.skip(failure === "fails while it draws" && browserName !== "chromium", "Needs WebGL in a worker.");
+		const problems: string[] = [];
+		page.on("pageerror", error => problems.push(error.message));
+		await page.route("**/grain.worker*", async (route) => {
+			if (script === null) return route.fulfill({ status: 404 });
+			const response = await route.fetch();
+			await route.fulfill({ response, body: `${script}\n${await response.text()}` });
+		});
+		await page.emulateMedia({ reducedMotion: "no-preference" });
+		await page.goto("/?fixture=motion&kind=grain&worker");
+		await expect.poll(() => page.evaluate(() => window.motionProbe.draws)).toBe(1);
+		await expect(page.locator(".grain-canvas")).toHaveCount(1);
+		await page.evaluate(() => window.motionProbe.tick(1000));
+		expect(await page.evaluate(() => [window.motionProbe.draws, window.motionProbe.queued()])).toEqual([2, 1]);
+		await page.getByRole("button", { name: "Unmount motion" }).click();
+		expect(await page.evaluate(() => window.motionProbe.queued())).toBe(0);
+		expect(problems).toEqual([]);
+	});
+}
+
+test("grain starts over when the GPU returns after a lost context", async ({ page }) => {
 	await page.emulateMedia({ reducedMotion: "no-preference" });
-	await page.goto("/?fixture=motion&kind=grain&worker");
-	await expect.poll(() => page.evaluate(() => window.motionProbe.draws)).toBe(1);
-	await page.evaluate(() => window.motionProbe.tick(1000));
-	expect(await page.evaluate(() => [window.motionProbe.draws, window.motionProbe.queued()])).toEqual([2, 1]);
+	await page.goto("/?fixture=motion&kind=grain");
+	await expect.poll(() => page.evaluate(() => window.motionProbe.queued())).toBe(1);
+	const signal = (type: string) => page.locator(".grain-canvas").evaluate((canvas, type) =>
+		// Browsers only restore a context whose loss was cancelled.
+		canvas.dispatchEvent(new Event(type, { cancelable: true })), type);
+	expect(await signal("webglcontextlost")).toBe(false);
+	const draws = await page.evaluate(() => window.motionProbe.draws);
+	expect(await page.evaluate(() => window.motionProbe.queued())).toBe(0);
+	await signal("webglcontextrestored");
+	expect(await page.evaluate(() => [window.motionProbe.draws, window.motionProbe.queued()])).toEqual([draws + 1, 1]);
 	await page.getByRole("button", { name: "Unmount motion" }).click();
 	expect(await page.evaluate(() => window.motionProbe.queued())).toBe(0);
+	expect(await page.evaluate(() => window.motionProbe.deleted.length)).toBe(8);
 });
 
 test("gradient drift advances in steps, including after a motion preference change", async ({ page }) => {

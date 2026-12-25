@@ -29,6 +29,7 @@ async function countPageWork(page: Page) {
 }
 
 test("floating navigation icons keep drifting at rest and suspend when hidden", async ({ page }) => {
+	test.setTimeout(60_000);
 	await page.setViewportSize({ width: 390, height: 844 });
 	await page.emulateMedia({ reducedMotion: "no-preference" });
 	await page.goto("/?fixture=liquid-navigation");
@@ -36,7 +37,7 @@ test("floating navigation icons keep drifting at rest and suspend when hidden", 
 	const moving = await iconPositions(page);
 	await expect.poll(() => iconPositions(page)).not.toEqual(moving);
 
-	await expect(nav(page)).toHaveClass(/resting/);
+	await expect(nav(page)).toHaveClass(/resting/, { timeout: 30_000 });
 	await expect(page.locator(".resting-icons")).toHaveCSS("opacity", "0.9");
 	await expect(page.locator(".inner-links")).toHaveCSS("opacity", "0");
 	const handedOver = await iconPositions(page);
@@ -58,7 +59,7 @@ test("floating navigation icons keep drifting at rest and suspend when hidden", 
 	expect(await pixels(page, ".resting-icons")).toBe(frozen);
 	await setHidden(false);
 	await expect.poll(() => iconPositions(page)).not.toEqual(hidden);
-	await expect(nav(page)).toHaveClass(/resting/);
+	await expect(nav(page)).toHaveClass(/resting/, { timeout: 30_000 });
 });
 
 test("an idle mobile page schedules no animation frames", async ({ page, isMobile, browserName }) => {
@@ -104,34 +105,99 @@ test("a pending lazy image adds no more page frames than the gradient's steps", 
 	expect((after.styles - before.styles) / (after.seconds - before.seconds)).toBeLessThanOrEqual(18);
 });
 
-test("the resting water moves off the page and returns on the next touch", async ({ page, isMobile, browserName }) => {
-	test.skip(!isMobile || browserName !== "chromium", "Needs WebGL in a worker; other engines keep drawing on the page.");
+test("resting water redraws only its ripples, within a 30fps budget", async ({ page, isMobile }) => {
+	test.skip(!isMobile);
 	test.setTimeout(60_000);
 	await page.emulateMedia({ reducedMotion: "no-preference" });
 	const pageWork = await countPageWork(page);
 	await page.goto("/?fixture=liquid-navigation");
 	const sphere = page.locator(".sphere");
-	await sphere.tap();
-	await expect(nav(page)).toHaveClass(/resting/, { timeout: 30_000 });
-	await expect(page.locator(".resting-surface")).toHaveCSS("opacity", "1");
-	await expect(page.locator(".water-surface")).toHaveCSS("opacity", "0");
-
-	const shown = await pixels(page, ".resting-surface");
-	expect(shown).toMatch(/[1-9]/);
-	await expect.poll(() => pixels(page, ".resting-surface")).not.toBe(shown);
-	const before = await pageWork();
-	await page.waitForTimeout(1000);
-	expect((await pageWork()).frames - before.frames).toBeLessThanOrEqual(2);
-
-	await sphere.tap();
-	await expect(sphere).toHaveAttribute("aria-expanded", "false");
-	await expect(nav(page)).not.toHaveClass(/resting/);
-	await expect(page.locator(".water-surface")).toHaveCSS("opacity", "1");
-	await expect(nav(page)).toHaveClass(/resting/, { timeout: 30_000 });
+	// Open, then closed again: neither resting state may touch the document.
+	for (const expanded of ["true", "false"]) {
+		await sphere.tap();
+		await expect(sphere).toHaveAttribute("aria-expanded", expanded);
+		await expect(nav(page)).toHaveClass(/rendered/, { timeout: 30_000 });
+		if (expanded === "false") await expect(nav(page)).toHaveClass(/resting/, { timeout: 30_000 });
+		await expect(async () => {
+			const before = await pageWork();
+			const { changes, seconds } = await nav(page).evaluate(async (element) => {
+				let changes = 0;
+				const observer = new MutationObserver((records) => { changes += records.length; });
+				observer.observe(element, { attributes: true, childList: true, subtree: true, characterData: true });
+				const started = performance.now();
+				await new Promise(resolve => setTimeout(resolve, 1000));
+				observer.disconnect();
+				return { changes, seconds: (performance.now() - started) / 1000 };
+			});
+			const frames = (await pageWork()).frames - before.frames;
+			// The photograph's reflection may fade in or out meanwhile.
+			expect(changes).toBeLessThanOrEqual(2);
+			expect(frames).toBeGreaterThan(0);
+			expect(frames).toBeLessThanOrEqual(Math.ceil(seconds * 30) + 2);
+		}).toPass({ timeout: 20_000, intervals: [250] });
+	}
 
 	// Leaving the liquid navigation takes its worker with it.
-	expect(page.workers().map(worker => worker.url()).filter(url => url.includes("resting.worker"))).toHaveLength(1);
+	expect(page.workers().map(worker => worker.url()).filter(url => url.includes("iconDrift.worker"))).toHaveLength(1);
 	await page.emulateMedia({ reducedMotion: "reduce" });
 	await expect(nav(page)).toHaveCount(0);
 	await expect.poll(() => page.workers().length).toBe(0);
+});
+
+for (const [failure, script] of [
+	["cannot load", null],
+	["has no canvas", "OffscreenCanvas.prototype.getContext = () => null;"],
+	["fails while it draws", "OffscreenCanvasRenderingContext2D.prototype.clearRect = () => { throw new Error('synthetic failure'); };"],
+] as const) {
+	test(`the page keeps drawing the icons when their worker ${failure}`, async ({ page }) => {
+		test.setTimeout(60_000);
+		await page.setViewportSize({ width: 390, height: 844 });
+		await page.emulateMedia({ reducedMotion: "no-preference" });
+		const problems: string[] = [];
+		page.on("pageerror", error => problems.push(error.message));
+		let requested = 0;
+		await page.route("**/iconDrift.worker*", async (route) => {
+			requested++;
+			if (script === null) return route.fulfill({ status: 404 });
+			const response = await route.fetch();
+			await route.fulfill({ response, body: `${script}\n${await response.text()}` });
+		});
+		await page.goto("/?fixture=liquid-navigation");
+		await expect.poll(() => requested, { timeout: 30_000 }).toBeGreaterThan(0);
+		await page.waitForTimeout(1000);
+		const drawn = await iconPositions(page);
+		await expect.poll(() => iconPositions(page)).not.toEqual(drawn);
+		await expect(nav(page)).not.toHaveClass(/resting/);
+		await expect(page.locator(".inner-links")).toHaveCSS("opacity", "0.9");
+		expect(problems).toEqual([]);
+	});
+}
+
+test("the icons survive a trip through the back/forward cache events", async ({ page }) => {
+	test.setTimeout(60_000);
+	await page.setViewportSize({ width: 390, height: 844 });
+	await page.emulateMedia({ reducedMotion: "no-preference" });
+	await page.goto("/?fixture=liquid-navigation");
+	await expect(nav(page)).toHaveClass(/resting/, { timeout: 30_000 });
+	const workers = page.workers().length;
+	// The order browsers use. A Playwright page is never really cached or hidden.
+	const cached = (away: boolean) => page.evaluate((value) => {
+		if (value) window.dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true }));
+		Object.defineProperty(document, "hidden", { configurable: true, value });
+		document.dispatchEvent(new Event("visibilitychange"));
+		if (!value) window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }));
+	}, away);
+	for (let trip = 0; trip < 2; trip++) {
+		await cached(true);
+		await page.waitForTimeout(100);
+		const frozen = await pixels(page, ".resting-icons");
+		await page.waitForTimeout(300);
+		expect(await pixels(page, ".resting-icons")).toBe(frozen);
+		await cached(false);
+		await expect(nav(page)).not.toHaveClass(/resting/);
+		await expect(nav(page)).toHaveClass(/resting/, { timeout: 30_000 });
+	}
+	const drawn = await pixels(page, ".resting-icons");
+	await expect.poll(() => pixels(page, ".resting-icons")).not.toBe(drawn);
+	expect(page.workers()).toHaveLength(workers);
 });

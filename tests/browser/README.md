@@ -79,6 +79,8 @@ The controlled grain tests cover the page's own renderer, which browsers without
 WebGL in workers use; add `&worker` to exercise the worker. `navigation-idle.spec.ts`
 pins the idle budget: a resting mobile page schedules no animation frames, also
 while a lazy image is pending, when Chromium runs a page frame for every change of
-an animated transform.
+an animated transform. Both files also break the workers in the ways a browser can.
+Playwright keeps every page visible and disables the back/forward cache, so these
+tests send the hidden and cache events themselves.
 
 S08 adds an actual root-layout fixture with analytics transport disabled. It checks responsive content spacing, skip-link focus, desktop/mobile cart access and the centered wide-screen content limit. The native CSS foundation test injects raw reset/token files without Tailwind compilation.

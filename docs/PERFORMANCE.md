@@ -305,20 +305,25 @@ and removed from active worktrees; it is not the source of these improvements.
 
 A phone page left alone used to run about 60 main-thread frames a second for the
 liquid navigation, film grain and gradient drift. Workers now draw the grain and
-the resting navigation, and the gradient's CSS drift advances in 15 steps a
-second. The page itself draws again from the first touch.
+the resting navigation icons, and the gradient's CSS drift advances in 15 steps a
+second. Once a visitor has touched the sphere, the page also redraws the water's
+ripples, and nothing else, 30 times a second. Everything is drawn by the page
+again from the first touch.
 
 Main-thread CPU on the mobile fixture, headless Chromium 147, 10-second idle
 windows, before and after side by side, median (range) of three, in ms per second:
 
 | State | CPU | Before | After |
 |---|---|---:|---:|
-| Page at rest | 1× | 43.6 (43.5–46.5) | 0.9 (0.8–1.5) |
-| Page at rest | 4× | 138.0 (128.2–150.3) | 4.7 (4.5–5.3) |
-| Page at rest | 6× | 223.6 (222.4–230.2) | 8.1 (5.3–42.1) |
-| Lazy image pending | 1× | 47.0 (40.0–47.6) | 7.6 (7.5–7.6) |
-| Lazy image pending | 4× | 122.7 (106.6–122.8) | 24.7 (22.9–25.9) |
-| Lazy image pending | 6× | 117.0 (102.0–128.2) | 19.7 (19.1–22.6) |
+| Page at rest | 1× | 37.5 (37.3–38.0) | 1.2 (1.2–1.2) |
+| Page at rest | 4× | 128.5 (126.4–137.2) | 2.9 (2.6–3.2) |
+| Page at rest | 6× | 194.4 (155.4–196.2) | 2.9 (2.9–3.4) |
+| Lazy image pending | 1× | 38.0 (37.6–39.0) | 6.6 (6.5–6.8) |
+| Lazy image pending | 4× | 132.8 (131.7–140.7) | 18.9 (18.1–19.0) |
+| Lazy image pending | 6× | 201.7 (158.7–207.0) | 26.8 (20.9–29.0) |
+| At rest after a touch | 1× | 45.9 (44.0–46.8) | 19.6 (19.4–20.7) |
+| At rest after a touch | 4× | 154.5 (147.3–164.5) | 60.9 (58.4–61.7) |
+| Menu left open | 1× | 32.1 (31.4–32.7) | 19.1 (19.0–19.9) |
 
 **Avoid animating `transform` for ambient motion, even on the compositor.** While
 a page has an active `IntersectionObserver`, Chromium runs a main-thread frame for
@@ -327,6 +332,13 @@ image that is still waiting with `loading="lazy"` counts, and so does a random
 sample of links. An isolated fixture has neither, so measure with a lazy image
 pending. The gradient's 15 steps are what remains in the second group.
 
-Browsers without `OffscreenCanvas`, or without WebGL in workers, keep drawing on
-the page as before. No physical phone was measured, and other work shared the
-machine, so compare each pair rather than rows.
+A browser without `OffscreenCanvas`, without WebGL in workers, or whose worker
+fails to load or breaks later, draws on the page as before. A canvas handed to a
+worker can never be drawn by the page again, so the page's grain uses a new one.
+
+An earlier version drew the water in the worker as well, with a second copy of its
+shader and GPU context. That saved about 18 ms per second more after the first
+touch, and was removed because two renderers had to stay identical.
+
+No physical phone was measured, and other work shared the machine, so compare each
+pair rather than rows.
