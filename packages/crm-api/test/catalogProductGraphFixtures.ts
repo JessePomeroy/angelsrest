@@ -4,7 +4,7 @@ import { convexTest } from "convex-test";
 import { api, internal } from "../convex/_generated/api";
 import type { Id } from "../convex/_generated/dataModel";
 import type { CatalogProductGraphV2Draft } from "../convex/helpers/catalogProductGraphValidators";
-import type { CatalogProductDraft, CatalogProductKind } from "../convex/helpers/catalogProductValidators";
+import type { CatalogProductKind } from "../convex/helpers/catalogProductValidators";
 import schema from "../convex/schema";
 
 export function workerAssetId(site: "a" | "b" | "m", index: number) {
@@ -259,24 +259,19 @@ export function graphDraft<Kind extends CatalogProductKind>(
 	} as DraftOf<Kind>;
 }
 
-export function v1Draft(slug: string): CatalogProductDraft {
-	return {
-		title: `V1 ${slug}`,
-		slug,
-		description: "Existing single-print draft.",
-		fulfillmentMode: "production_partner",
-		saleAvailability: "available",
-		borderOptionsEnabled: false,
-		frameOptionsEnabled: true,
-		framePriceMultiplierBasisPoints: 12_500,
-		variants: [{
-			key: "matte-small",
-			materialOptionKey: "matte",
-			sizeOptionKey: "8x10",
-			retailPriceCents: 4_200,
-			status: "enabled",
-		}],
-	};
+/** Store a row without `graphVersion`: the retired V1 shape the schema still allows. */
+export async function insertV1Product(fixture: Fixture, productKey: string, slug = productKey) {
+	return await fixture.t.run(async (ctx) =>
+		await ctx.db.insert("catalogProducts", {
+			siteUrl: SITE_A.siteUrl,
+			productKey,
+			productKind: "print",
+			slug,
+			createdAt: 1,
+			createdBy: "fixture",
+			updatedAt: 1,
+			updatedBy: "fixture",
+		}));
 }
 
 export async function createGraph(

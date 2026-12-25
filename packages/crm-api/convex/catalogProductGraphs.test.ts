@@ -4,7 +4,6 @@
 import { describe, expect, test } from "vitest";
 import { api, internal } from "./_generated/api";
 import * as catalogProductGraphsModule from "./catalogProductGraphs";
-import * as catalogProductsModule from "./catalogProducts";
 import { checksumCatalogProductGraphV2Draft } from "./helpers/catalogProductGraphChecksum";
 import type { CatalogProductKind } from "./helpers/catalogProductValidators";
 import {
@@ -13,11 +12,11 @@ import {
 	createGraph,
 	graphDraft,
 	graphRows,
+	insertV1Product,
 	saveGraph,
 	setup,
 	slugFor,
 	storedCounts,
-	v1Draft,
 } from "../test/catalogProductGraphFixtures";
 
 const modules = import.meta.glob("./**/*.ts");
@@ -111,6 +110,44 @@ describe("dormant private catalog product graph V2", () => {
 			"missing-policy",
 			graphDraft("print", fixture, "missing-policy"),
 		)).rejects.toThrow(/catalog product policy is not configured/i);
+	});
+
+	test("fails closed when a tenant site key resolves to duplicate platform rows", async () => {
+		const fixture = await setup(modules);
+		const draft = graphDraft("print", fixture, "before-duplicate");
+		const created = await createGraph(fixture.adminA, SITE_A.siteUrl, "before-duplicate", draft);
+		await fixture.t.run(async (ctx) => {
+			await ctx.db.insert("platformClients", {
+				name: "duplicate-site-a",
+				email: SITE_A.email,
+				siteUrl: SITE_A.siteUrl,
+				tier: "full",
+				subscriptionStatus: "active",
+				adminEmails: [SITE_A.email],
+				role: "client",
+			});
+		});
+
+		const duplicateTenant = /unique|more than one/i;
+		await expect(createGraph(
+			fixture.adminA,
+			SITE_A.siteUrl,
+			"after-duplicate",
+			graphDraft("print", fixture, "after-duplicate"),
+		)).rejects.toThrow(duplicateTenant);
+		await expect(fixture.adminA.query(api.catalogProductGraphs.getEditorState, {
+			productId: created.productId,
+		})).rejects.toThrow(duplicateTenant);
+		await expect(saveGraph(
+			fixture.adminA,
+			created.productId,
+			{ ...draft, title: "Blocked" },
+			created.revisionId,
+		)).rejects.toThrow(duplicateTenant);
+		await expect(fixture.adminA.mutation(api.catalogProductGraphs.discardDraft, {
+			productId: created.productId,
+			draftRevisionId: created.revisionId,
+		})).rejects.toThrow(duplicateTenant);
 	});
 
 	test("round-trips every product kind and lists only the requested kind", async () => {
@@ -583,16 +620,8 @@ describe("dormant private catalog product graph V2", () => {
 		});
 	});
 
-	test("keeps V1 and V2 APIs, indexes, and revision contracts isolated", async () => {
+	test("keeps stored V1 rows out of the V2 API", async () => {
 		const fixture = await setup(modules);
-		expect(Object.keys(catalogProductsModule).sort()).toEqual([
-			"createDraft",
-			"discardDraft",
-			"getEditorState",
-			"listForEditor",
-			"remove",
-			"saveDraft",
-		]);
 		expect(Object.keys(catalogProductGraphsModule).sort()).toEqual([
 			"createDraft",
 			"discardDraft",
@@ -608,28 +637,21 @@ describe("dormant private catalog product graph V2", () => {
 			"saveDraft",
 			"unpublish",
 		]);
-		const v1 = await fixture.adminA.mutation(api.catalogProducts.createDraft, {
-			siteUrl: SITE_A.siteUrl,
-			productKey: "v1-print",
-			draft: v1Draft("v1-print"),
-		});
+		const v1ProductId = await insertV1Product(fixture, "v1-print");
 		const v2 = await createGraph(
 			fixture.adminA,
 			SITE_A.siteUrl,
 			"v2-print",
 			graphDraft("print", fixture, "v2-print"),
 		);
-		await expect(fixture.adminA.query(api.catalogProducts.getEditorState, {
-			productId: v2.productId,
-		})).rejects.toThrow(/not a single print/i);
 		await expect(fixture.adminA.query(api.catalogProductGraphs.getEditorState, {
-			productId: v1.productId,
+			productId: v1ProductId,
 		})).rejects.toThrow(/not a v2 graph product/i);
 		await expect(fixture.adminA.mutation(
 			api.catalogProductGraphs.replaceDraftPrivateAsset,
 			{
-				productId: v1.productId,
-				expectedDraftRevisionId: v1.revisionId,
+				productId: v1ProductId,
+				expectedDraftRevisionId: v2.revisionId,
 				relation: {
 					kind: "print_source",
 					relationKey: "master",
@@ -637,37 +659,24 @@ describe("dormant private catalog product graph V2", () => {
 				},
 			},
 		)).rejects.toThrow(/not a v2 graph product/i);
-		expect((await fixture.adminA.query(api.catalogProducts.listForEditor, {
-			siteUrl: SITE_A.siteUrl,
-		})).map(({ productId }) => productId)).toEqual([v1.productId]);
 		expect((await fixture.adminA.query(api.catalogProductGraphs.listForEditor, {
 			siteUrl: SITE_A.siteUrl,
 			productKind: "print",
 		})).map(({ productId }) => productId)).toEqual([v2.productId]);
 		const stored = await fixture.t.run(async (ctx) => ({
-			v1Product: await ctx.db.get(v1.productId),
-			v2Product: await ctx.db.get(v2.productId),
-			v1Revision: await ctx.db.get(v1.revisionId),
-			v2Revision: await ctx.db.get(v2.revisionId),
+			product: await ctx.db.get(v2.productId),
+			revision: await ctx.db.get(v2.revisionId),
 		}));
-		expect(stored.v1Product?.graphVersion).toBeUndefined();
-		expect(stored.v2Product?.graphVersion).toBe(2);
-		expect(stored.v1Revision?.schemaVersion).toBe(1);
-		expect(stored.v2Revision?.schemaVersion).toBe(2);
-		for (const product of [stored.v1Product, stored.v2Product]) {
-			expect(product?.publishedRevisionId).toBeUndefined();
-			expect(product?.publishedAt).toBeUndefined();
-			expect(product?.publishedBy).toBeUndefined();
-		}
+		expect(stored.product?.graphVersion).toBe(2);
+		expect(stored.revision?.schemaVersion).toBe(2);
+		expect(stored.product?.publishedRevisionId).toBeUndefined();
+		expect(stored.product?.publishedAt).toBeUndefined();
+		expect(stored.product?.publishedBy).toBeUndefined();
 	});
 
 	test("enforces product keys and slugs across versions and kinds within one tenant", async () => {
 		const fixture = await setup(modules);
-		await fixture.adminA.mutation(api.catalogProducts.createDraft, {
-			siteUrl: SITE_A.siteUrl,
-			productKey: "v1-owned-key",
-			draft: v1Draft("v1-owned-slug"),
-		});
+		await insertV1Product(fixture, "v1-owned-key", "v1-owned-slug");
 		await expect(createGraph(
 			fixture.adminA,
 			SITE_A.siteUrl,
@@ -687,11 +696,6 @@ describe("dormant private catalog product graph V2", () => {
 			"v2-owned-key",
 			graphDraft("postcard", fixture, "v2-owned-slug"),
 		);
-		await expect(fixture.adminA.mutation(api.catalogProducts.createDraft, {
-			siteUrl: SITE_A.siteUrl,
-			productKey: "v2-owned-key",
-			draft: v1Draft("another-v1-slug"),
-		})).rejects.toThrow(/not a single print|already exists/i);
 		await expect(createGraph(
 			fixture.adminA,
 			SITE_A.siteUrl,
