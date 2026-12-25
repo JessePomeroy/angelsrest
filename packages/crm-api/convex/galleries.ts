@@ -439,21 +439,28 @@ export const reorderImages = mutation({
 		),
 	},
 	handler: async (ctx, { updates }) => {
+		const storedOrders = new Map<Id<"galleryImages">, number>();
 		if (updates.length > 0) {
 			const firstImage = await requireDocumentSiteAdmin(
 				ctx,
 				"galleryImages",
 				updates[0].id, "galleryDelivery",
 			);
+			storedOrders.set(updates[0].id, firstImage.order);
 			for (const { id } of updates.slice(1)) {
 				const image = await ctx.db.get(id);
 				if (!image || image.siteUrl !== firstImage.siteUrl) {
 					throw new Error("Not found");
 				}
+				storedOrders.set(id, image.order);
 			}
 		}
+		// The admin grid sends every image on each drag, so write only the rows
+		// that moved. Recording each write keeps the last order for a repeated id.
 		for (const { id, order } of updates) {
+			if (storedOrders.get(id) === order) continue;
 			await ctx.db.patch(id, { order });
+			storedOrders.set(id, order);
 		}
 	},
 });
