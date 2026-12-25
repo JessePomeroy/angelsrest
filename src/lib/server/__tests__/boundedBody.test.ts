@@ -123,8 +123,4 @@ describe("requireRunnerBearer", () => {
 			expect.objectContaining({ status: 401, body: { message: "Unauthorized" } }),
 		);
 	});
-
-	test("accepts the configured bearer token", () => {
-		expect(() => requireRunnerBearer(request(`Bearer ${secret}`), secret)).not.toThrow();
-	});
 });

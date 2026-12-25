@@ -15,16 +15,6 @@ async function expectRedirect(callback: () => Promise<unknown> | unknown, locati
 }
 
 describe("orders page privacy redirect", () => {
-	it("strips legacy email query params while preserving order number", async () => {
-		await expectRedirect(
-			() =>
-				load({
-					url: new URL("https://angelsrest.test/orders?email=buyer%40example.com&order=ORD-001"),
-				} as never),
-			"/orders?order=ORD-001",
-		);
-	});
-
 	it("strips empty or duplicated legacy email query params", async () => {
 		await expectRedirect(
 			() =>

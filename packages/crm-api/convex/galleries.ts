@@ -1,5 +1,5 @@
 import { v } from "convex/values";
-import { paginationOptsValidator } from "convex/server";
+import { type PaginationResult, paginationOptsValidator } from "convex/server";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import {
@@ -23,6 +23,9 @@ import { logActivity } from "./activityLog";
 // and related rows fan out across multiple scheduled batches instead of trying
 // to delete everything in one shot.
 const REMOVE_BATCH_SIZE = 500;
+
+// Most rows one download-planning call reads, either directly or as one page of a gallery scan.
+const DOWNLOAD_PLAN_PAGE_SIZE = 500;
 
 /** UI and host presign handlers share this stored membership decision. */
 export const getUploadPolicy = query({
@@ -436,21 +439,28 @@ export const reorderImages = mutation({
 		),
 	},
 	handler: async (ctx, { updates }) => {
+		const storedOrders = new Map<Id<"galleryImages">, number>();
 		if (updates.length > 0) {
 			const firstImage = await requireDocumentSiteAdmin(
 				ctx,
 				"galleryImages",
 				updates[0].id, "galleryDelivery",
 			);
+			storedOrders.set(updates[0].id, firstImage.order);
 			for (const { id } of updates.slice(1)) {
 				const image = await ctx.db.get(id);
 				if (!image || image.siteUrl !== firstImage.siteUrl) {
 					throw new Error("Not found");
 				}
+				storedOrders.set(id, image.order);
 			}
 		}
+		// The admin grid sends every image on each drag, so write only the rows
+		// that moved. Recording each write keeps the last order for a repeated id.
 		for (const { id, order } of updates) {
+			if (storedOrders.get(id) === order) continue;
 			await ctx.db.patch(id, { order });
+			storedOrders.set(id, order);
 		}
 	},
 });
@@ -575,6 +585,30 @@ export const backfillPreviewIndex = mutation({
 	},
 });
 
+/**
+ * Rows for a download selection that fits in one call, in the order the gallery scan returns them.
+ * Null leaves the selection to that scan. The caller must authorize the recipient first.
+ */
+async function readSmallSelection(
+	ctx: QueryCtx,
+	gallery: Doc<"galleries">,
+	selection: { kind: "favorites" } | { kind: "selected"; ids: Id<"galleryImages">[] },
+) {
+	let rows: Doc<"galleryImages">[];
+	if (selection.kind === "favorites") {
+		rows = await ctx.db.query("galleryImages")
+			.withIndex("by_galleryId_and_siteUrl_and_isFavorite", (q) => q.eq("galleryId", gallery._id).eq("siteUrl", gallery.siteUrl).eq("isFavorite", true))
+			.take(DOWNLOAD_PLAN_PAGE_SIZE + 1);
+		if (rows.length > DOWNLOAD_PLAN_PAGE_SIZE) return null;
+	} else {
+		const ids = [...new Set(selection.ids)];
+		if (ids.length > DOWNLOAD_PLAN_PAGE_SIZE) return null;
+		rows = (await Promise.all(ids.map((id) => ctx.db.get(id))))
+			.flatMap((image) => image?.galleryId === gallery._id && image.siteUrl === gallery.siteUrl ? [image] : []);
+	}
+	return rows.sort((a, b) => a.order - b.order || a._creationTime - b._creationTime);
+}
+
 export const getImagesPage = query({
 	args: {
 		galleryId: v.id("galleries"), token: v.string(), accessGrant: v.optional(v.string()),
@@ -593,9 +627,13 @@ export const getImagesPage = query({
 		const ids = selection?.kind === "all" ? selection.excludedIds : selection?.kind === "selected" ? selection.ids : [];
 		if (ids.length > GALLERY_IMAGE_LIMIT) throw new Error("Selection is too large");
 		const selected = new Set(ids);
-		const result = await ctx.db.query("galleryImages")
-			.withIndex("by_galleryId_and_siteUrl_and_order", (q) => q.eq("galleryId", galleryId).eq("siteUrl", gallery.siteUrl))
-			.paginate({ numItems: 48, cursor, maximumBytesRead: 1_000_000 });
+		// A cursor always continues a gallery scan, including one begun before a deploy.
+		const complete = cursor === null && selection && selection.kind !== "all" ? await readSmallSelection(ctx, gallery, selection) : null;
+		const result: PaginationResult<Doc<"galleryImages">> = complete
+			? { page: complete, isDone: true, continueCursor: "" }
+			: await ctx.db.query("galleryImages")
+				.withIndex("by_galleryId_and_siteUrl_and_order", (q) => q.eq("galleryId", galleryId).eq("siteUrl", gallery.siteUrl))
+				.paginate({ numItems: selection ? DOWNLOAD_PLAN_PAGE_SIZE : 48, cursor, maximumBytesRead: 1_000_000 });
 		const previewSources = selection ? [] : await Promise.all(result.page.filter((image) => !image.previewable).map(async (image) => {
 			const companion = await ctx.db.query("galleryImages")
 				.withIndex("by_galleryId_and_siteUrl_and_pairKey_and_previewable_and_order", (q) => q.eq("galleryId", galleryId)

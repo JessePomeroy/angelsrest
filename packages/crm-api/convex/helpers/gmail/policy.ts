@@ -1,4 +1,5 @@
 import { v } from "convex/values";
+import type { Doc } from "../../_generated/dataModel";
 import { purposeScopedServerRolesAreDisjoint } from "../serverSecrets";
 
 // A private storage marker lets bounded cleanup identify only connector-owned orphans.
@@ -15,6 +16,12 @@ export const gmailPolicy = {
 	bodyCharacters: 32_000,
 	messagePage: 25,
 	staleAfterMs: 120_000,
+	/** Slow check for a quiet mailbox whose push notices are proven to arrive. All others are checked every minute. */
+	quietSyncMs: 5 * 60_000,
+	/** Stale limit while push is proven: the slow check, one missed poll and a minute for the run. */
+	quietStaleAfterMs: 7 * 60_000,
+	/** How long after a notice or a send a mailbox keeps its one-minute checks. */
+	activeMs: 5 * 60_000,
 	leaseMs: 90_000,
 	retentionDays: 30,
 	linkMessages: 200,
@@ -25,6 +32,36 @@ export const gmailWorkflow = v.union(
 export const gmailRetentionMs = gmailPolicy.retentionDays * 24 * 60 * 60_000;
 export function gmailExpiresAt(conversation: { _creationTime: number }) {
 	return conversation._creationTime + gmailRetentionMs;
+}
+type Mailbox = Doc<"gmailMailboxes">;
+/** Google asks for a daily renewal; a watch about to expire is renewed whatever its age. `within` looks ahead. */
+export function gmailWatchDue(m: Mailbox, within = 0) {
+	const at = Date.now() + within;
+	return at - m.watchRenewedAt >= 24 * 60 * 60_000 || m.watchExpiresAt < at + 60 * 60_000;
+}
+/**
+ * Google sends a notice as soon as a watch is set, so one received since then proves the whole path from
+ * Gmail to this backend. A renewal, a failed run, a notice that could not be covered and a change that
+ * arrived without a notice each withdraw that until it is shown again.
+ */
+export function gmailPushProven(m: Mailbox) {
+	return !m.syncError && (m.lastNoticeAt ?? 0) >= m.watchRenewedAt;
+}
+export function gmailStaleAfter(m: Mailbox) {
+	return gmailPushProven(m) ? gmailPolicy.quietStaleAfterMs : gmailPolicy.staleAfterMs;
+}
+/** The minute poll may skip a mailbox only while nothing suggests that a push could have been missed. */
+export function gmailPollCanSkip(m: Mailbox, recentSend: boolean) {
+	const now = Date.now();
+	return (
+		gmailPushProven(m) &&
+		!gmailWatchDue(m, gmailPolicy.quietSyncMs) &&
+		!recentSend &&
+		now - (m.lastNoticeAt ?? 0) >= gmailPolicy.activeMs &&
+		!(m.lease || m.resync || m.pending || m.pageToken || m.forceRecovery || m.catchingUp) &&
+		// Half a minute early, so that a run ending seconds after its poll does not wait for a sixth minute.
+		now - (m.lastSyncAt ?? 0) < gmailPolicy.quietSyncMs - 30_000
+	);
 }
 export const gmailFileType = v.union(
 	v.literal("image/jpeg"),

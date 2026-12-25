@@ -9,7 +9,7 @@ async function expectVisibleFocus(control: Locator) {
 }
 
 for (const theme of ["light", "dark"]) {
-	test(`liquid navigation keeps visible keyboard focus in the ${theme} theme`, async ({ page, isMobile }, testInfo) => {
+	test(`liquid navigation keeps visible keyboard focus in the ${theme} theme`, { tag: "@phone-chrome" }, async ({ page, isMobile }, testInfo) => {
 		test.setTimeout(60_000);
 		// The desktop project deliberately exercises a narrow desktop window too.
 		await page.setViewportSize({ width: isMobile ? 390 : 767, height: 844 });
@@ -51,7 +51,7 @@ for (const theme of ["light", "dark"]) {
 	});
 }
 
-test("reduced motion keeps the original nav and cart without loading liquid modules", async ({ page, isMobile }) => {
+test("reduced motion keeps the original nav and cart without loading liquid modules", { tag: "@phone-chrome" }, async ({ page, isMobile }) => {
 	await page.emulateMedia({ reducedMotion: "reduce" });
 	const liquidRequests: string[] = [];
 	page.on("request", (request) => {
@@ -69,7 +69,7 @@ test("reduced motion keeps the original nav and cart without loading liquid modu
 	expect(liquidRequests).toEqual([]);
 });
 
-test("liquid navigation opens destinations and cart, and responds to motion preference changes", async ({ page, isMobile }) => {
+test("liquid navigation opens destinations and cart, and responds to motion preference changes", { tag: "@phone-chrome" }, async ({ page, isMobile }) => {
 	test.skip(!isMobile);
 	// CI uses software WebGL; allow the real shader and animated hit targets to settle.
 	test.setTimeout(60_000);
@@ -94,7 +94,7 @@ test("liquid navigation opens destinations and cart, and responds to motion pref
 	await expect(page.getByRole("navigation", { name: "Mobile navigation" })).toHaveCount(1);
 });
 
-test("touch drag flings the sphere without opening navigation or selecting page text", async ({ page, isMobile, browserName }) => {
+test("touch drag flings the sphere without opening navigation or selecting page text", { tag: "@phone-chrome" }, async ({ page, isMobile, browserName }) => {
 	test.skip(!isMobile || browserName !== "chromium", "Touch injection requires Chromium CDP; physical iOS remains a device check.");
 	// Software WebGL can exhaust the shared test budget before Escape; keep assertion timeouts unchanged.
 	test.setTimeout(60_000);
