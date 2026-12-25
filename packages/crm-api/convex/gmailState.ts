@@ -19,8 +19,10 @@ import {
 	gmailMessageRef,
 	gmailPolicy,
 	gmailExpiresAt,
+	gmailRetentionMs,
 	gmailUploadType,
 	mailboxAddress,
+	gmailPollCanSkip,
 	providerId,
 	pilotAddressAllowed,
 	requirePilotAddress,
@@ -347,6 +349,9 @@ export const commitBatch = internalMutation({
 			if (!c || c.siteUrl !== m.siteUrl || !(await validTarget(ctx, c))) continue;
 			await importMessage(ctx, m, c, message, "gmail");
 		}
+		// Push should announce every change, so check every minute until a notice covers these. If a push
+		// started this run, its own acknowledgement does that next.
+		if (a.consumed && p.kind === "history" && m.lastNoticeAt) await ctx.db.patch(m._id, { lastNoticeAt: undefined });
 		const offset = p.offset + a.consumed;
 		if (offset >= p.refs.length && p.kind === "resync" && p.conversationId) {
 			const c = await ctx.db.get(p.conversationId);
@@ -420,8 +425,8 @@ export const release = internalMutation({
 	},
 });
 export const acknowledge = internalMutation({
-	args: { mailboxId: v.id("gmailMailboxes"), pubsubId: v.string(), historyId: v.string() },
-	handler: async (ctx, a) => {
+	args: { mailboxId: v.id("gmailMailboxes"), pubsubId: v.string(), historyId: v.string(), synced: v.optional(v.boolean()) },
+	handler: async (ctx, { synced, ...a }) => {
 		const m = await activeMailbox(ctx, a.mailboxId);
 		decimalId(a.historyId);
 		providerId(a.pubsubId);
@@ -433,8 +438,11 @@ export const acknowledge = internalMutation({
 			m.syncError ||
 			m.forceRecovery ||
 			compareHistory(m.cursor, a.historyId) < 0
-		)
+		) {
+			// Its run did not cover this notice, and Pub/Sub may give up on it: check every minute until one is covered.
+			if (synced && m.lastNoticeAt) await ctx.db.patch(m._id, { lastNoticeAt: undefined });
 			return false;
+		}
 		const old = await ctx.db
 			.query("gmailPushReceipts")
 			.withIndex("by_mailboxId_and_pubsubId", (q) =>
@@ -680,8 +688,14 @@ export const maintain = internalMutation({
 			.query("gmailMailboxes")
 			.withIndex("by_status", (q) => q.eq("status", "connected"))
 			.paginate({ numItems: 25, cursor: cursor ?? null });
+		const recentSends = await ctx.db
+			.query("gmailSendAttempts")
+			.withIndex("by_creation_time", (q) => q.gt("_creationTime", Date.now() - gmailPolicy.activeMs))
+			.order("desc")
+			.take(100);
 		for (const m of page.page)
-			await ctx.scheduler.runAfter(0, internal.gmailNode.sync, { mailboxId: m._id });
+			if (!gmailPollCanSkip(m, recentSends.some((a) => a.mailboxId === m._id)))
+				await ctx.scheduler.runAfter(0, internal.gmailNode.sync, { mailboxId: m._id });
 		if (!page.isDone)
 			await ctx.scheduler.runAfter(0, internal.gmailState.maintain, {
 				cursor: page.continueCursor,
@@ -899,12 +913,25 @@ export const eraseMailboxData = internalMutation({
 	},
 });
 
+/**
+ * Erasures in progress and expired conversations are separate ranges of one index, so a run with
+ * nothing due reads nothing. Each range is paginated to its end: an expired row held by an unresolved
+ * send is checked again every run and never hides the due rows behind it. A cursor is only valid for
+ * the query that made it, so every page of a run reuses the time the run started.
+ */
 export const retain = internalMutation({
-	args: { cursor: v.optional(v.string()) },
-	handler: async (ctx, { cursor }) => {
-		const page = await ctx.db.query("gmailConversations").order("asc").paginate({ numItems: 25, cursor: cursor ?? null });
+	args: { startedAt: v.optional(v.number()), resume: v.optional(v.boolean()), cursor: v.optional(v.string()) },
+	handler: async (ctx, { startedAt, resume, cursor }) => {
+		const now = startedAt ?? Date.now();
+		const rows = () => ctx.db.query("gmailConversations");
+		const interrupted = () => rows().withIndex("by_deletingAt", q => q.gt("deletingAt", 0).lt("deletingAt", now));
+		if (startedAt === undefined && await interrupted().first())
+			await ctx.scheduler.runAfter(0, internal.gmailState.retain, { startedAt: now, resume: true });
+		const due = resume
+			? interrupted()
+			: rows().withIndex("by_deletingAt", q => q.eq("deletingAt", undefined).lte("_creationTime", now - gmailRetentionMs));
+		const page = await due.paginate({ numItems: 25, cursor: cursor ?? null });
 		for (const c of page.page) {
-			if (!c.deletingAt && gmailExpiresAt(c) > Date.now()) continue;
 			if (await unresolvedSend(ctx, c._id)) {
 				if (!c.retentionHoldAt) await ctx.db.patch(c._id, { retentionHoldAt: Date.now() });
 				continue;
@@ -912,6 +939,7 @@ export const retain = internalMutation({
 			await ctx.db.patch(c._id, { deletingAt: c.deletingAt ?? Date.now(), revision: c.revision + 1 });
 			await ctx.scheduler.runAfter(0, internal.gmailState.eraseConversation, { conversationId: c._id });
 		}
-		if (!page.isDone) await ctx.scheduler.runAfter(0, internal.gmailState.retain, { cursor: page.continueCursor });
+		if (!page.isDone)
+			await ctx.scheduler.runAfter(0, internal.gmailState.retain, { startedAt: now, resume, cursor: page.continueCursor });
 	},
 });

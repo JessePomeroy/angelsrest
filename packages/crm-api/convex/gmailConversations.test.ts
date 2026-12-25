@@ -3,7 +3,10 @@
 import { convexTest } from "convex-test";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { api, internal } from "./_generated/api";
-import { gmailUploadType } from "./helpers/gmail/policy";
+import type { Id } from "./_generated/dataModel";
+import type { MutationCtx } from "./_generated/server";
+import * as gmailState from "./gmailState";
+import { gmailRetentionMs, gmailUploadType } from "./helpers/gmail/policy";
 import schema from "./schema";
 
 const connectorSecret = "synthetic-gmail-server-capability-20261101";
@@ -720,6 +723,97 @@ describe("pilot retention, erasure and export", () => {
 		await expect(s.admin.mutation(api.inquiries.remove, { id: s.inquiryId })).rejects.toThrow("Gmail");
 		await expect(s.admin.mutation(api.crm.deleteClient, { clientId: s.clientId, siteUrl: site })).rejects.toThrow("Gmail");
 	});
+});
+
+describe("the retention run reads only what is due", () => {
+	const minute = 60_000;
+	/** Records every call to one of the retention mutations, with the documents that transaction read. */
+	function watch(name: "retain" | "eraseConversation") {
+		const target = gmailState[name] as any, handler = target._handler as (ctx: MutationCtx, args: any) => Promise<void>;
+		const calls: { args: any; read: number }[] = [];
+		vi.spyOn(target, "_handler").mockImplementation((async (ctx: MutationCtx, args: any) => {
+			await handler(ctx, args);
+			calls.push({ args, read: (await ctx.meta.getTransactionMetrics()).documentsRead.used });
+		}) as any);
+		return calls;
+	}
+	afterEach(() => { vi.restoreAllMocks(); });
+	/** One cron tick, including every job it schedules. */
+	async function tick(s: Awaited<ReturnType<typeof setup>>) {
+		await s.t.mutation(internal.gmailState.retain, {});
+		await s.t.finishAllScheduledFunctions(vi.runAllTimers);
+	}
+	const add = (s: Awaited<ReturnType<typeof setup>>, count: number, fields = {}) => s.t.run(async ctx => {
+		const ids: Id<"gmailConversations">[] = [];
+		for (let i = 0; i < count; i++) ids.push(await ctx.db.insert("gmailConversations", {
+			siteUrl: site, mailboxId: s.mailboxId, inquiryId: s.inquiryId, recipient: "guest@example.test", subject: "Same subject", revision: 0, ...fields,
+		}));
+		return ids;
+	});
+	const remaining = (s: Awaited<ReturnType<typeof setup>>) => s.t.run(async ctx => (await ctx.db.query("gmailConversations").collect()).map(c => c._id));
+	const unresolved = (s: Awaited<ReturnType<typeof setup>>, conversationId: Id<"gmailConversations">) => s.t.run(ctx => ctx.db.insert("gmailSendAttempts", {
+		siteUrl: site, mailboxId: s.mailboxId, conversationId, author: "a", requestId: "r", rfcId: "<r@example.test>", recipient: "guest@example.test",
+		subject: "s", text: "t", attachmentIds: [], draftRevision: 1, conversationRevision: 0, generation: 1, status: "uncertain",
+	}));
+
+	test("an idle run is one call and no documents, however many conversations are stored", async () => {
+		const s = await setup();
+		await add(s, 200);
+		const runs = watch("retain");
+		await tick(s);
+		expect(runs.map(run => run.read)).toEqual([0]);
+	});
+	test("a conversation is erased by the first run at its deadline and by none before it", async () => {
+		const s = await setup();
+		const created = await s.t.run(async ctx => (await ctx.db.get(s.conversationId))!._creationTime);
+		vi.setSystemTime(created + minute);
+		const [later] = await add(s, 1);
+		vi.setSystemTime(created + gmailRetentionMs - 1);
+		await tick(s);
+		expect(await remaining(s)).toEqual([s.conversationId, later]);
+		vi.setSystemTime(Math.ceil(created + gmailRetentionMs));
+		await tick(s);
+		expect(await remaining(s)).toEqual([later]);
+	});
+	test("more held conversations than fit in a page never hide the due ones behind them, and each hold ends with its send", async () => {
+		const s = await setup();
+		const held = [s.conversationId, ...await add(s, 59)];
+		await add(s, 3);
+		const attempts: Id<"gmailSendAttempts">[] = [];
+		for (const id of held) attempts.push(await unresolved(s, id));
+		vi.setSystemTime(Date.now() + gmailRetentionMs + minute);
+		await tick(s);
+		expect(await remaining(s)).toEqual(held);
+		expect(await s.t.run(ctx => ctx.db.get(held[59]))).toMatchObject({ retentionHoldAt: expect.any(Number), revision: 0 });
+		await s.t.run(ctx => ctx.db.patch(attempts[40], { status: "accepted" }));
+		await tick(s);
+		expect(await remaining(s)).toEqual(held.filter((_, i) => i !== 40));
+	});
+	test("a run resumes interrupted erasures whether or not they are expired, and starts each erasure once", async () => {
+		const s = await setup();
+		await add(s, 30, { deletingAt: Date.now() - minute });
+		const live = await add(s, 5);
+		await tick(s);
+		expect(await remaining(s)).toEqual([s.conversationId, ...live]);
+		vi.setSystemTime(Date.now() + gmailRetentionMs + minute);
+		await s.t.run(ctx => ctx.db.patch(live[0], { deletingAt: Date.now() - 1 }));
+		const erasures = watch("eraseConversation");
+		await tick(s);
+		expect(await remaining(s)).toEqual([]);
+		expect(erasures).toHaveLength(6);
+	});
+	test("a burst of 1,000 expired conversations is finished by one run, whose pages all share one deadline", async () => {
+		const s = await setup();
+		await add(s, 999);
+		vi.setSystemTime(Date.now() + gmailRetentionMs + minute);
+		const startedAt = Date.now(), runs = watch("retain"), erasures = watch("eraseConversation");
+		await tick(s);
+		expect(await remaining(s)).toEqual([]);
+		expect(erasures).toHaveLength(1000);
+		// 1,000 rows in pages of 25. Convex rejects a cursor whose query bounds changed; convex-test does not.
+		expect(runs.length).toBeLessThanOrEqual(41);
+		for (const run of runs.slice(1)) expect(run.args).toMatchObject({ startedAt });
+	}, 60_000);
 });
 
 test("Gmail's observed Sent timestamp, not local acceptance timing, determines whether attention clears", async () => {

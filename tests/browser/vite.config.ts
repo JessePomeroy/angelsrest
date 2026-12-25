@@ -22,6 +22,7 @@ export default defineConfig({
 			"@vercel/analytics/sveltekit": path("./fixtures/analytics.ts"),
 			"$app/stores": path("./fixtures/stores.ts"),
 			"$app/environment": path("./fixtures/environment.ts"),
+			"$app/forms": path("./fixtures/forms.ts"),
 			"$app/state": path("./fixtures/state.svelte.ts"),
 			"$app/navigation": path("./fixtures/navigation.ts"),
 			"$env/static/public": path("./fixtures/environment.ts"),

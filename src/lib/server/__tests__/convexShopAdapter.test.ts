@@ -13,6 +13,7 @@ import {
 	createConvexShop,
 	readConvexShopRuntimeSentinel,
 } from "$lib/server/current/convexShop.server";
+import { cartThumbnail } from "$lib/shop/cartThumbnail";
 
 const derivatives = {
 	thumb: { contentType: "image/webp", width: 320, height: 213 },
@@ -231,6 +232,17 @@ describe("Convex Shop page-shape adapter", () => {
 		const slugs = adaptConvexIndex(catalog.reverse()).products.map(({ slug }) => slug);
 
 		expect(slugs).toEqual(orderedProducts.map(({ slug }) => slug));
+	});
+
+	it("hands the cart image addresses it can shrink", () => {
+		const print = adaptConvexProduct(projection("print"));
+		const set = adaptConvexPrintSet(projection("print_set"));
+		if (!print || !set) throw new Error("Expected a print and a set");
+		const printImage = first(print.product.images);
+		expect(cartThumbnail(printImage.original)?.src).toBe(printImage.thumbnail);
+		expect(cartThumbnail(set.printSet.previewImage)?.src).toBe(
+			set.printSet.previewImage.replace("card.webp", "thumb.webp"),
+		);
 	});
 
 	it("maps print, all fixed kinds, and print-set details without IDs or private facts", () => {

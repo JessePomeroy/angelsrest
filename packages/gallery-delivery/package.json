@@ -63,6 +63,7 @@
 		"src/downloadPlan.ts",
 		"src/downloadPolicy.ts",
 		"src/downloadRoute.ts",
+		"src/downloadTransfer.ts",
 		"src/downloadUrls.ts",
 		"src/downloadWritable.ts",
 		"src/favoriteState.ts",
