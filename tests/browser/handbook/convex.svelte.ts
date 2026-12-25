@@ -96,3 +96,4 @@ export async function closeConvex() {}
 export function useAuth() {
 	return { isLoading: params.get("session") === "loading", isAuthenticated: params.get("session") !== "expired" };
 }
+export function setConvexClientContext() {}

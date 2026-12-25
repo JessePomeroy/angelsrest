@@ -1,5 +1,5 @@
 <script lang="ts">
-import AdminLayout from "@jessepomeroy/admin/components/AdminLayout";
+import AdminLayout from "./AdminSections.svelte";
 import AuthGuard from "@jessepomeroy/admin/components/AuthGuard";
 import LoadingState from "@jessepomeroy/admin/components/LoadingState";
 import { isTenantAdminServerAuthorized, setAdminConfig, shouldHoldAdminShellForServerSession, shouldRefreshAdminServerSession } from "@jessepomeroy/admin/core";
