@@ -237,6 +237,19 @@ describe("prepared ZIP download client", () => {
 			expect(Math.max(...delays)).toBe(16_000);
 		});
 
+		it("has all its tries again once the connection is back", async () => {
+			let checks = 0;
+			const offlineChecks = 10;
+			const failing = () => {
+				checks++;
+				return dropped();
+			};
+			const answers = [...Array(offlineChecks + 5).fill(failing), ready];
+			const { promise, delays } = wait(answers, () => checks <= offlineChecks);
+			await expect(promise).resolves.toContain("/archive");
+			expect(delays.slice(-5)).toEqual([2000, 2000, 4000, 8000, 16_000]);
+		});
+
 		it.each([401, 403, 404, 410])("stops at once when the server answers %d", async (status) => {
 			const { promise, fetch } = wait([answer(status), ready]);
 			await expect(promise).rejects.toMatchObject({ name: "PreparedZipDownloadError", status });

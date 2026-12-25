@@ -276,15 +276,19 @@ export async function waitForPreparedZipArchive({
 
 		await abortableDelay({ clearTimeout, delayMs: pollIntervalMs, setTimeout, signal });
 		const url = galleryPreparedZipStatusUrl(workerUrl, status.requestId, token, accessGrant);
+		let wasOffline = false;
 		for (let failures = 0; ; failures++) {
 			try {
 				status = await readPreparedZipStatusResponse(await fetch(url, { signal }));
 				break;
 			} catch (error) {
 				// The archive is built on the server, so one unanswered check says nothing about it.
+				// Time spent offline must not use up the tries left for when the connection is back.
+				const offline = isOffline?.() ?? false;
+				if (wasOffline && !offline) failures = 0;
+				wasOffline = offline;
 				const delayMs =
-					STATUS_RETRY_DELAYS_MS[failures] ??
-					(isOffline?.() ? STATUS_RETRY_DELAYS_MS.at(-1) : undefined);
+					STATUS_RETRY_DELAYS_MS[failures] ?? (offline ? STATUS_RETRY_DELAYS_MS.at(-1) : undefined);
 				if (signal?.aborted || !isTemporaryStatusFailure(error) || delayMs === undefined) throw error;
 				await abortableDelay({ clearTimeout, delayMs, setTimeout, signal });
 			}
