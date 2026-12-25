@@ -119,7 +119,9 @@ test("the second half of a double tap cannot press the cart that just opened", a
 	await expect(page.locator(".cart-droplet")).toHaveCount(0);
 	await expect(cart).toBeVisible();
 	await expect(cart.locator(".quantity")).toHaveText("1");
-	// The same spot works again once a double tap is over.
+	// The same spot works again once a double tap is over. Wait out the full guard:
+	// the droplet count above can also pass before the droplet has appeared.
+	await page.waitForTimeout(500);
 	await page.mouse.click(20, 10);
 	await expect(cart).toHaveCount(0);
 	// Everywhere else works from the start.
