@@ -250,14 +250,14 @@ jobs:
       # in tests/browser/playwright.config.ts must appear here, or CI skips it.
       matrix:
         include:
-          - { part: desktop-1, select: --project=desktop --project=firefox-desktop --shard=1/2 }
-          - { part: desktop-2, select: --project=desktop --project=firefox-desktop --shard=2/2 }
+          - { part: desktop-1, select: --project=desktop --project=firefox-desktop --shard=1/3 }
+          - { part: desktop-2, select: --project=desktop --project=firefox-desktop --shard=2/3 }
+          - { part: desktop-3, select: --project=desktop --project=firefox-desktop --shard=3/3 }
           - { part: phone-chromium, select: --project=mobile }
-          - { part: phone-webkit-1, select: --project=webkit-mobile --shard=1/5 }
-          - { part: phone-webkit-2, select: --project=webkit-mobile --shard=2/5 }
-          - { part: phone-webkit-3, select: --project=webkit-mobile --shard=3/5 }
-          - { part: phone-webkit-4, select: --project=webkit-mobile --shard=4/5 }
-          - { part: phone-webkit-5, select: --project=webkit-mobile --shard=5/5 }
+          - { part: phone-webkit-1, select: --project=webkit-mobile --shard=1/4 }
+          - { part: phone-webkit-2, select: --project=webkit-mobile --shard=2/4 }
+          - { part: phone-webkit-3, select: --project=webkit-mobile --shard=3/4 }
+          - { part: phone-webkit-4, select: --project=webkit-mobile --shard=4/4 }
     container: *playwright
     steps:
       - *checkout
