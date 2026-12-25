@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
 
 declare global {
  interface Window {
@@ -168,6 +168,44 @@ test("paged galleries resolve selection before requesting a save-location click"
  await expect(page.getByRole("status")).toHaveText("saved 55 files.");
  expect(await page.evaluate(() => window.downloadFixture.saved.length)).toBe(55);
  await expect(page.locator(".grid-cell")).toHaveCount(48);
+});
+
+const pageRequests = (page: Page) => page.evaluate(() => Reflect.get(window, "galleryPageRequests").length);
+const submittedKeys = (page: Page) => page.evaluate(() => window.downloadFixture.forms.map(form => JSON.parse(form.imageKeys)));
+
+test("selected photos that are already loaded download in gallery order without paging", async ({ page }) => {
+ await page.goto("/?fixture=delivery-downloads&count=110&paged");
+ await page.locator(".grid-cell .select-photo").nth(2).click();
+ await page.locator(".grid-cell .select-photo").nth(0).click();
+ await page.getByRole("button", { name: "download selected (2)", exact: true }).click();
+ expect(await submittedKeys(page)).toEqual([["fixture-0.jpg", "fixture-2.jpg"]]);
+ expect(await pageRequests(page)).toBe(0);
+});
+
+for (const [backend, calls] of [["paged", 3], ["paged&one-call-selections", 1]] as const) {
+ test(`favorites resolve the same files from a ${calls}-call backend`, async ({ page }) => {
+  await page.goto(`/?fixture=delivery-downloads&count=110&${backend}`);
+  await page.getByRole("button", { name: "download favorites", exact: true }).click();
+  await expect.poll(() => submittedKeys(page)).toEqual([["fixture-0.jpg", "fixture-1.jpg"]]);
+  expect(await pageRequests(page)).toBe(calls);
+ });
+}
+
+test("a connection lost while preparing starts no partial download and can be retried", async ({ page }) => {
+ await page.goto("/?fixture=delivery-downloads&count=110&paged&hold-pages");
+ const favorites = page.getByRole("button", { name: "download favorites", exact: true });
+ const release = async (request: number, fail = false) => {
+  await expect.poll(() => pageRequests(page)).toBe(request);
+  await page.evaluate((fail) => Reflect.get(window, "galleryFixture").releasePage(fail), fail);
+ };
+ await favorites.click();
+ await release(1);
+ await release(2, true);
+ await expect(page.getByText("Couldn't prepare this download. Please try again.", { exact: true })).toBeVisible();
+ expect(await submittedKeys(page)).toEqual([]);
+ await favorites.click();
+ for (const request of [3, 4, 5]) await release(request);
+ await expect.poll(() => submittedKeys(page)).toEqual([["fixture-0.jpg", "fixture-1.jpg"]]);
 });
 
 for (const change of ["gallery", "grant"] as const) {
