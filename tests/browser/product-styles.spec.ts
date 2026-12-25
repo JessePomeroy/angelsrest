@@ -61,6 +61,13 @@ test("digital and sold-out products retain their purchase restrictions", async (
   await expect(unavailable).toHaveCSS("opacity", "0.5");
 });
 
+test("only the main product photo loads eagerly", async ({ page }) => {
+  await page.goto("/?fixture=product-css");
+  const photos = page.locator(".product-images img");
+  expect(await photos.evaluateAll(images => images.map(image => [image.getAttribute("loading"), image.getAttribute("fetchpriority")])))
+    .toEqual([["eager", "high"], ["lazy", null], ["lazy", null]]);
+});
+
 test("product thumbnails open the selected lightbox image and restore keyboard focus", async ({ page }) => {
   await page.goto("/?fixture=product-css");
   const thumbnail = page.getByRole("button", { name: "Product view 2", exact: true });
