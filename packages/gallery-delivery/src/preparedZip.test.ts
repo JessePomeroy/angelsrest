@@ -173,6 +173,90 @@ describe("prepared ZIP download client", () => {
 		);
 	});
 
+	describe("when a status check fails while the archive is being built", () => {
+		const dropped = () => Promise.reject(new TypeError("Failed to fetch"));
+		const answer = (status: number) => () =>
+			Promise.resolve(Response.json({ error: "temporary" }, { status }));
+		const ready = () => Promise.resolve(Response.json(readyStatus()));
+
+		function wait(answers: Array<() => Promise<Response>>, isOffline?: () => boolean) {
+			const delays: number[] = [];
+			const controller = new AbortController();
+			const fetch = vi.fn(async () => (answers.shift() ?? dropped)());
+			const promise = waitForPreparedZipArchive({
+				clearTimeout: vi.fn(),
+				fetch,
+				initialStatus: { ...readyStatus(), status: "building", archiveDownloadPath: undefined },
+				isOffline,
+				pollIntervalMs: 25,
+				setTimeout(callback, delay) {
+					delays.push(delay);
+					// An hour offline is long enough to show that waiting has no limit.
+					if (delays.length < 230) queueMicrotask(callback);
+					else queueMicrotask(() => controller.abort(new DOMException("Canceled.", "AbortError")));
+					return 0 as unknown as ReturnType<typeof globalThis.setTimeout>;
+				},
+				signal: controller.signal,
+				token: "token",
+				workerUrl: "https://gallery-worker.example.com",
+			});
+			return { promise, fetch, delays };
+		}
+
+		it.each([
+			["a dropped connection", [dropped]],
+			["a server error", [answer(503)]],
+			["a rate limit", [answer(429)]],
+			["several failures in a row", [dropped, answer(502), dropped, answer(503), dropped]],
+		])("keeps waiting for the archive after %s", async (_name, failures) => {
+			const { promise, fetch } = wait([...failures, ready]);
+			await expect(promise).resolves.toContain("/download/zip/prepare/request-123/archive");
+			expect(fetch).toHaveBeenCalledTimes(failures.length + 1);
+		});
+
+		it("starts counting again after a check succeeds", async () => {
+			const building = () =>
+				Promise.resolve(
+					Response.json({ ...readyStatus(), status: "building", archiveDownloadPath: undefined }),
+				);
+			const four = [dropped, dropped, dropped, dropped];
+			const { promise } = wait([...four, building, ...four, building, ...four, ready]);
+			await expect(promise).resolves.toContain("/archive");
+		});
+
+		it("gives up after about half a minute online", async () => {
+			const { promise, delays } = wait([]);
+			await expect(promise).rejects.toThrow("Failed to fetch");
+			expect(delays).toEqual([25, 2000, 2000, 4000, 8000, 16_000]);
+		});
+
+		it("waits as long as the browser is offline, and can still be canceled", async () => {
+			const { promise, delays } = wait([], () => true);
+			await expect(promise).rejects.toMatchObject({ name: "AbortError" });
+			expect(delays).toHaveLength(230);
+			expect(Math.max(...delays)).toBe(16_000);
+		});
+
+		it("has all its tries again once the connection is back", async () => {
+			let checks = 0;
+			const offlineChecks = 10;
+			const failing = () => {
+				checks++;
+				return dropped();
+			};
+			const answers = [...Array(offlineChecks + 5).fill(failing), ready];
+			const { promise, delays } = wait(answers, () => checks <= offlineChecks);
+			await expect(promise).resolves.toContain("/archive");
+			expect(delays.slice(-5)).toEqual([2000, 2000, 4000, 8000, 16_000]);
+		});
+
+		it.each([401, 403, 404, 410])("stops at once when the server answers %d", async (status) => {
+			const { promise, fetch } = wait([answer(status), ready]);
+			await expect(promise).rejects.toMatchObject({ name: "PreparedZipDownloadError", status });
+			expect(fetch).toHaveBeenCalledOnce();
+		});
+	});
+
 	it("throws when the prepared ZIP build fails", async () => {
 		await expect(
 			waitForPreparedZipArchive({
