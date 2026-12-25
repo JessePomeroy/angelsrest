@@ -61,6 +61,50 @@ function showMore() {
 		galleryItems?.children.item(index)?.querySelector<HTMLButtonElement>("button")?.focus();
 	});
 }
+/**
+ * Loads the next page while its place is still below the screen, so nothing on screen ever moves.
+ * Each page waits for the visitor to scroll down. Jumping to the end or stepping through with Tab
+ * leaves the rest to the button, which keeps the page footer within reach.
+ */
+function loadAhead(end: HTMLElement) {
+	void data;
+	void collection.visibleCount;
+	let active = true;
+	let lastY = window.scrollY;
+	const isBelowScreen = () => end.getBoundingClientRect().top > window.innerHeight;
+	const observer = new IntersectionObserver(async (entries) => {
+		const { connection }: Navigator & { connection?: { saveData?: boolean } } = navigator;
+		if (!entries.at(-1)?.isIntersecting || connection?.saveData) return;
+		observer.disconnect();
+		const waiting = await collection.revealAhead(isBelowScreen);
+		if (waiting && active) waitForScrollDown();
+	}, { rootMargin: "0px 0px 300%" });
+	function waitForScrollDown() {
+		lastY = window.scrollY;
+		window.addEventListener("scroll", onScroll, { passive: true });
+	}
+	function onScroll() {
+		if (window.scrollY > lastY && isBelowScreen()) {
+			window.removeEventListener("scroll", onScroll);
+			observer.observe(end);
+		}
+		lastY = window.scrollY;
+	}
+	function stop() {
+		active = false;
+		window.removeEventListener("scroll", onScroll);
+		observer.disconnect();
+	}
+	function leaveToButton({ key, metaKey }: KeyboardEvent) {
+		if (key === "End" || key === "Tab" || (metaKey && key === "ArrowDown")) stop();
+	}
+	waitForScrollDown();
+	window.addEventListener("keydown", leaveToButton);
+	return () => {
+		window.removeEventListener("keydown", leaveToButton);
+		stop();
+	};
+}
 let lightboxEl = $state<HTMLDialogElement | null>(null);
 
 function openLightbox(index: number) {
@@ -399,8 +443,8 @@ let favoriteCount = $derived(
 </div>
 
 {#if collection.visibleCount < images.length || collection.hasMore}
-	<div class="gallery-pagination">
-		<p aria-live="polite">Showing {visibleImages.length} of {totalCount}</p>
+	<div class="gallery-pagination" {@attach loadAhead}>
+		<p aria-live={collection.announceCount ? "polite" : "off"}>Showing {visibleImages.length} of {totalCount}</p>
 		<button type="button" onclick={showMore} disabled={collection.loading}>{collection.loading ? "Loading..." : "Show more"}</button>
 	</div>
 {/if}
