@@ -1,4 +1,5 @@
 import { v } from "convex/values";
+import type { Doc } from "../../_generated/dataModel";
 import { purposeScopedServerRolesAreDisjoint } from "../serverSecrets";
 
 // A private storage marker lets bounded cleanup identify only connector-owned orphans.
@@ -14,7 +15,10 @@ export const gmailPolicy = {
 	files: 5,
 	bodyCharacters: 32_000,
 	messagePage: 25,
-	staleAfterMs: 120_000,
+	/** How long the minute poll leaves a healthy mailbox alone; bounds the delay when a push is lost. */
+	syncIntervalMs: 5 * 60_000,
+	/** Older than a healthy mailbox can get: one interval, one minute to the next poll and one full lease. */
+	staleAfterMs: 8 * 60_000,
 	leaseMs: 90_000,
 	retentionDays: 30,
 	linkMessages: 200,
@@ -25,6 +29,32 @@ export const gmailWorkflow = v.union(
 export const gmailRetentionMs = gmailPolicy.retentionDays * 24 * 60 * 60_000;
 export function gmailExpiresAt(conversation: { _creationTime: number }) {
 	return conversation._creationTime + gmailRetentionMs;
+}
+/** Google asks for a daily renewal; a watch about to expire is renewed whatever its age. */
+export function gmailWatchDue(m: Pick<Doc<"gmailMailboxes">, "watchRenewedAt" | "watchExpiresAt">) {
+	return Date.now() - m.watchRenewedAt >= 24 * 60 * 60_000 || m.watchExpiresAt < Date.now() + 60 * 60_000;
+}
+/** The current series of failed runs, which any completed sync ends. */
+export function gmailSyncFailure(m: Pick<Doc<"gmailMailboxes">, "syncFailure" | "lastSyncAt">) {
+	return m.syncFailure && m.syncFailure.at > (m.lastSyncAt ?? 0) ? m.syncFailure : undefined;
+}
+/**
+ * Whether the minute poll should sync this mailbox now. Pushes, sends and a manual sync never ask, so
+ * this only decides how long work that they missed can wait.
+ */
+export function gmailPollDue(m: Doc<"gmailMailboxes">) {
+	const now = Date.now();
+	// A live lease is a run in progress. An expired one is a run that died and may have left work.
+	if (m.leaseExpiresAt) return m.leaseExpiresAt <= now;
+	const failure = gmailSyncFailure(m);
+	// First retry on the next poll, then doubling. The interval caps it, so recovery has the same bound.
+	if (failure && now < failure.at + Math.min(30_000 * 2 ** (failure.count - 1), gmailPolicy.syncIntervalMs))
+		return false;
+	return (
+		Boolean(m.syncError || m.resync || m.pending || m.pageToken || m.forceRecovery || m.catchingUp) ||
+		gmailWatchDue(m) ||
+		now - (m.lastSyncAt ?? 0) >= gmailPolicy.syncIntervalMs
+	);
 }
 export const gmailFileType = v.union(
 	v.literal("image/jpeg"),

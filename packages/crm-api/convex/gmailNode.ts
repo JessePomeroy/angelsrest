@@ -7,7 +7,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { type ActionCtx, action, internalAction } from "./_generated/server";
 import { recordArgs } from "./gmailConversations";
 import { connectionError, safeConnectionError } from "./helpers/gmail/connection";
-import { decimalId, mailboxAddress, providerId, requireGmailServer, requirePilotAddress } from "./helpers/gmail/policy";
+import { decimalId, gmailWatchDue, mailboxAddress, providerId, requireGmailServer, requirePilotAddress } from "./helpers/gmail/policy";
 import {
 	array,
 	composeReply,
@@ -70,10 +70,7 @@ async function syncMailbox(ctx: ActionCtx, mailboxId: Id<"gmailMailboxes">): Pro
 			more = true;
 			return false;
 		}
-		if (
-			Date.now() - acquired.watchRenewedAt >= 24 * 60 * 60_000 ||
-			acquired.watchExpiresAt < Date.now() + 60 * 60_000
-		) {
+		if (gmailWatchDue(acquired)) {
 			// No INBOX filter: native Gmail Sent replies must trigger the same path.
 			const watch = await gmail("/watch", { topicName: setting("GMAIL_PUBSUB_TOPIC") });
 			const expiresAt = Number(watch.expiration);

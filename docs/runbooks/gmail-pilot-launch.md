@@ -613,8 +613,8 @@ After explicit provisioning authorization:
 
 The connector watches all relevant mailbox changes, including Sent; it has no
 INBOX-only filter. Google requires watch renewal at least every seven days and
-recommends daily renewal. Notifications can be delayed/dropped, so the existing
-one-minute catch-up remains necessary. [Watch lifecycle](https://developers.google.com/workspace/gmail/api/guides/push).
+recommends daily renewal. Notifications can be delayed/dropped, so the
+five-minute safety sync remains necessary. [Watch lifecycle](https://developers.google.com/workspace/gmail/api/guides/push).
 
 ## Live acceptance matrix — partial real-provider acceptance
 
@@ -662,7 +662,7 @@ observation and is separate from both acceptance and UI latency.
 Monitor per-mailbox operational state without message content: last complete sync,
 last authenticated notice, watch expiration, lease expiry, pending offset/total,
 recovery phase, reconnect/error state, queued/submitting/uncertain attempt counts,
-retention holds and overdue cleanup. Alert on sync age >2 minutes, expired watch,
+retention holds and overdue cleanup. Alert on sync age >8 minutes, expired watch,
 watch renewal failure, unprogressed recovery beyond two lease intervals, submitting
 >2 minutes, any uncertainty, push retry/dead-letter backlog, or expired data still
 present without a hold. These are investigation thresholds, not availability SLAs.
@@ -671,8 +671,8 @@ Use Cloud Monitoring/Pub/Sub delivery and backlog metrics, host response counts,
 and Convex scheduled-function failures plus the authorized `connection`/`dataStatus`
 projections. Counted fields are not presently a deployed telemetry exporter; assign
 an operator and configure the actual alert delivery under the approved resource
-plan. Measure cost during the pilot: one-minute catch-up and retention pagination
-create work even with few push notices. Stop the pilot if its privacy boundary is
+plan. Measure cost during the pilot: the minute poll, safety syncs and the
+retention run create work even with few push notices. Stop the pilot if its privacy boundary is
 exceeded. The owner has waived a separate routine-usage
 spending-cap gate for this pilot; an assessment purchase or materially larger paid
 service remains a separate decision.

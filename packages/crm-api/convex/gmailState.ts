@@ -21,6 +21,8 @@ import {
 	gmailExpiresAt,
 	gmailUploadType,
 	mailboxAddress,
+	gmailPollDue,
+	gmailSyncFailure,
 	providerId,
 	pilotAddressAllowed,
 	requirePilotAddress,
@@ -112,6 +114,7 @@ export const install = internalMutation({
 				lease: undefined,
 				leaseExpiresAt: undefined,
 				syncError: undefined,
+				syncFailure: undefined,
 			});
 			await ctx.scheduler.runAfter(0, internal.gmailNode.sync, { mailboxId: old._id });
 			return old._id;
@@ -412,8 +415,12 @@ export const release = internalMutation({
 			lease: undefined,
 			leaseExpiresAt: undefined,
 			...(a.error
-				? { syncError: a.error, ...(a.reconnect ? { status: "reconnect" as const } : {}) }
-				: {}),
+				? {
+						syncError: a.error,
+						syncFailure: { at: Date.now(), count: (gmailSyncFailure(m)?.count ?? 0) + 1 },
+						...(a.reconnect ? { status: "reconnect" as const } : {}),
+					}
+				: { syncFailure: undefined }),
 		});
 		if (a.more && m.status === "connected")
 			await ctx.scheduler.runAfter(0, internal.gmailNode.sync, { mailboxId: m._id });
@@ -681,7 +688,7 @@ export const maintain = internalMutation({
 			.withIndex("by_status", (q) => q.eq("status", "connected"))
 			.paginate({ numItems: 25, cursor: cursor ?? null });
 		for (const m of page.page)
-			await ctx.scheduler.runAfter(0, internal.gmailNode.sync, { mailboxId: m._id });
+			if (gmailPollDue(m)) await ctx.scheduler.runAfter(0, internal.gmailNode.sync, { mailboxId: m._id });
 		if (!page.isDone)
 			await ctx.scheduler.runAfter(0, internal.gmailState.maintain, {
 				cursor: page.continueCursor,

@@ -2063,6 +2063,7 @@ export default defineSchema({
 		forceRecovery: v.optional(v.boolean()), catchingUp: v.optional(v.boolean()), dataDeletionRequestedAt: v.optional(v.number()), lastDataDeletionAt: v.optional(v.number()),
 		cursor: v.string(), watchExpiresAt: v.number(), watchRenewedAt: v.number(), lastSyncAt: v.optional(v.number()),
 		lastNoticeAt: v.optional(v.number()), syncError: v.optional(v.string()),
+		syncFailure: v.optional(v.object({ at: v.number(), count: v.number() })),
 		lease: v.optional(v.string()), leaseExpiresAt: v.optional(v.number()),
 		pageToken: v.optional(v.string()),
 		pending: v.optional(v.object({ kind: v.union(v.literal("history"), v.literal("resync")), refs: v.array(v.object({ id: v.string(), threadId: v.string() })), offset: v.number(), nextPageToken: v.optional(v.string()), done: v.boolean(), endHistoryId: v.string(), conversationId: v.optional(v.id("gmailConversations")) })),
