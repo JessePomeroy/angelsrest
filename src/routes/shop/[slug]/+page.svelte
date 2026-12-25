@@ -139,7 +139,8 @@ function handleV1AddToCart(event: MouseEvent) {
 						<img data-water-lens
 							src={data.product.images[0].full}
 							alt={data.product.images[0].alt}
-							loading="lazy"
+							loading="eager"
+							fetchpriority="high"
 							class="main-image"
 						/>
 					</button>

@@ -19,6 +19,7 @@ import {
 	gmailMessageRef,
 	gmailPolicy,
 	gmailExpiresAt,
+	gmailRetentionMs,
 	gmailUploadType,
 	mailboxAddress,
 	gmailPollCanSkip,
@@ -912,12 +913,25 @@ export const eraseMailboxData = internalMutation({
 	},
 });
 
+/**
+ * Erasures in progress and expired conversations are separate ranges of one index, so a run with
+ * nothing due reads nothing. Each range is paginated to its end: an expired row held by an unresolved
+ * send is checked again every run and never hides the due rows behind it. A cursor is only valid for
+ * the query that made it, so every page of a run reuses the time the run started.
+ */
 export const retain = internalMutation({
-	args: { cursor: v.optional(v.string()) },
-	handler: async (ctx, { cursor }) => {
-		const page = await ctx.db.query("gmailConversations").order("asc").paginate({ numItems: 25, cursor: cursor ?? null });
+	args: { startedAt: v.optional(v.number()), resume: v.optional(v.boolean()), cursor: v.optional(v.string()) },
+	handler: async (ctx, { startedAt, resume, cursor }) => {
+		const now = startedAt ?? Date.now();
+		const rows = () => ctx.db.query("gmailConversations");
+		const interrupted = () => rows().withIndex("by_deletingAt", q => q.gt("deletingAt", 0).lt("deletingAt", now));
+		if (startedAt === undefined && await interrupted().first())
+			await ctx.scheduler.runAfter(0, internal.gmailState.retain, { startedAt: now, resume: true });
+		const due = resume
+			? interrupted()
+			: rows().withIndex("by_deletingAt", q => q.eq("deletingAt", undefined).lte("_creationTime", now - gmailRetentionMs));
+		const page = await due.paginate({ numItems: 25, cursor: cursor ?? null });
 		for (const c of page.page) {
-			if (!c.deletingAt && gmailExpiresAt(c) > Date.now()) continue;
 			if (await unresolvedSend(ctx, c._id)) {
 				if (!c.retentionHoldAt) await ctx.db.patch(c._id, { retentionHoldAt: Date.now() });
 				continue;
@@ -925,6 +939,7 @@ export const retain = internalMutation({
 			await ctx.db.patch(c._id, { deletingAt: c.deletingAt ?? Date.now(), revision: c.revision + 1 });
 			await ctx.scheduler.runAfter(0, internal.gmailState.eraseConversation, { conversationId: c._id });
 		}
-		if (!page.isDone) await ctx.scheduler.runAfter(0, internal.gmailState.retain, { cursor: page.continueCursor });
+		if (!page.isDone)
+			await ctx.scheduler.runAfter(0, internal.gmailState.retain, { startedAt: now, resume, cursor: page.continueCursor });
 	},
 });

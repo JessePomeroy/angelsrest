@@ -17,6 +17,22 @@ test("public HTML cache is applied through the server hook, not to query or priv
 	expect(cookieResponse.headers()["vercel-cdn-cache-control"]).toBeUndefined();
 });
 
+test("a browser may briefly keep public page data, but never errors, shop data or a full refresh", async ({
+	request,
+}) => {
+	const data = async (path: string, nodes = "01") =>
+		(await request.get(`${path}/__data.json?x-sveltekit-invalidated=${nodes}`)).headers()[
+			"cache-control"
+		];
+	for (const path of ["/gallery", "/blog"]) {
+		expect(await data(path)).toBe("private, max-age=60");
+		expect(await data(path, "11")).toBe("private, no-store");
+	}
+	for (const path of ["/blog/no-such-post-fixture", "/shop", "/about"]) {
+		expect(await data(path)).toBe("private, no-store");
+	}
+});
+
 test("public image references use the media host and the old social URL redirects without a body", async ({
 	page,
 	request,
