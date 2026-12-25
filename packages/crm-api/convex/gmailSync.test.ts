@@ -2,6 +2,8 @@
 import { convexTest } from "convex-test";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { api, internal } from "./_generated/api";
+import type { Doc } from "./_generated/dataModel";
+import * as gmailState from "./gmailState";
 import { gmailScopes } from "./helpers/gmail/policy";
 import { sealToken } from "./helpers/gmail/protocol";
 import schema from "./schema";
@@ -31,6 +33,7 @@ afterEach(() => {
 	vi.unstubAllGlobals();
 	vi.unstubAllEnvs();
 });
+const encryptedRefreshToken = sealToken("synthetic-only-refresh", siteUrl, key);
 async function setup() {
 	const t = convexTest(schema, modules);
 	const ids = await t.run(async (ctx) => {
@@ -48,7 +51,7 @@ async function setup() {
 			address: mailbox,
 			status: "connected",
 			generation: 1,
-			encryptedRefreshToken: sealToken("synthetic-only-refresh", siteUrl, key),
+			encryptedRefreshToken,
 			cursor: "100",
 			watchExpiresAt: Date.now() + 7 * 86400000,
 			watchRenewedAt: Date.now() - 2 * 86400000,
@@ -586,4 +589,236 @@ test("a partially revoked refresh grant requires reconnect before any Gmail API 
 	expect(await s.t.action(internal.gmailNode.sync, { mailboxId: s.mailboxId })).toBe(false);
 	expect(fetcher).toHaveBeenCalledTimes(1);
 	expect(await s.t.run(ctx => ctx.db.get(s.mailboxId))).toMatchObject({ status: "reconnect" });
+});
+
+describe("a run that finds no new mail", () => {
+	/**
+	 * Runs sync, recording its function calls and every write to the mailbox row. With
+	 * `fullPath` the one-step finish declines, sending the same run down the original steps.
+	 */
+	async function sync(s: Awaited<ReturnType<typeof setup>>, fullPath = false) {
+		const calls: string[] = [],
+			writes: Record<string, unknown>[] = [];
+		const handlers = Object.entries(gmailState).map(([name, fn]) => {
+			const handler = Reflect.get(fn, "_handler");
+			return vi.spyOn(fn as any, "_handler").mockImplementation((...args: unknown[]) => {
+				calls.push(name);
+				return fullPath && name === "finishEmptySync" ? false : handler(...args);
+			});
+		});
+		const convex = Reflect.get(globalThis, "Convex");
+		const real = Object.getOwnPropertyDescriptor(convex, "asyncSyscall")?.get;
+		const syscalls = vi.spyOn(convex, "asyncSyscall", "get").mockImplementation(() => {
+			const syscall = real?.call(convex);
+			return (op: string, json: string) => {
+				const args = JSON.parse(json);
+				if (/^1\.0\/(shallowMerge|replace|remove)$/.test(op) && args.id === s.mailboxId)
+					writes.push(args.value);
+				return syscall(op, json);
+			};
+		});
+		try {
+			const result = await s.t.action(internal.gmailNode.sync, { mailboxId: s.mailboxId });
+			return { result, calls, writes };
+		} finally {
+			for (const spy of [...handlers, syscalls]) spy.mockRestore();
+		}
+	}
+	const row = (s: Awaited<ReturnType<typeof setup>>) => s.t.run((ctx) => ctx.db.get(s.mailboxId));
+	async function emptyRun(
+		fullPath: boolean,
+		start: Partial<Doc<"gmailMailboxes">>,
+		historyId = "200",
+		during?: (s: Awaited<ReturnType<typeof setup>>) => Promise<unknown>,
+	) {
+		const s = await setup();
+		await s.t.run((ctx) => ctx.db.patch(s.mailboxId, { watchRenewedAt: Date.now(), ...start }));
+		mockGmail(async (url) => {
+			if (!url.pathname.endsWith("/history")) throw new Error("Unexpected request");
+			await during?.(s);
+			return response({ historyId });
+		});
+		return { ...(await sync(s, fullPath)), row: await row(s) };
+	}
+
+	test("takes one mutation after Gmail answers and leaves the same row as the full path", async () => {
+		const start = {
+			catchingUp: true,
+			syncError: "Registered history recovered; catching up on newer mail",
+			lastSyncAt: Date.now() - 60_000,
+		};
+		const fast = await emptyRun(false, start),
+			full = await emptyRun(true, start);
+		expect(fast.result).toBe(true);
+		expect(full.result).toBe(true);
+		expect(fast.calls).toEqual(["acquire", "finishEmptySync"]);
+		expect(full.calls.filter((name) => name !== "finishEmptySync")).toEqual([
+			"acquire",
+			"stagePage",
+			"getMailbox",
+			"knownThreads",
+			"commitBatch",
+			"getMailbox",
+			"release",
+		]);
+		expect(fast.writes).toHaveLength(2);
+		expect(full.writes).toHaveLength(4);
+		// A stored page, even an empty one, shows as recovering and fails a send claimed meanwhile.
+		expect(fast.writes.some((write) => "pending" in write)).toBe(false);
+		expect(fast.row).toEqual(full.row);
+		expect(fast.row).toMatchObject({ cursor: "200", lastSyncAt: Date.now() });
+		for (const field of ["catchingUp", "syncError", "lease", "leaseExpiresAt"])
+			expect(fast.row).not.toHaveProperty(field);
+	});
+
+	const pending = { kind: "history" as const, refs: [{ id: "incoming1", threadId: "thread1" }], offset: 0, done: true, endHistoryId: "150" };
+	test.each<{
+		name: string;
+		historyId?: string;
+		during?: (s: Awaited<ReturnType<typeof setup>>) => Promise<unknown>;
+		expected: Partial<Doc<"gmailMailboxes">>;
+	}>([
+		{
+			name: "another worker takes the lease",
+			during: (s) => s.t.run((ctx) => ctx.db.patch(s.mailboxId, { lease: "other", leaseExpiresAt: Date.now() + 90_000 })),
+			expected: { cursor: "100", lease: "other" },
+		},
+		{
+			name: "the lease expires",
+			during: (s) => s.t.run((ctx) => ctx.db.patch(s.mailboxId, { leaseExpiresAt: Date.now() - 1 })),
+			expected: { cursor: "100", syncError: expect.stringContaining("interrupted") },
+		},
+		{
+			name: "a conversation is linked",
+			during: (s) =>
+				s.admin.mutation(internal.gmailState.registerThread, {
+					inquiryId: s.inquiryId, mailboxId: s.mailboxId, generation: 1, author: "https://convex.test|sync-owner",
+					threadId: "linked-thread", recipient, subject: "Synthetic conversation",
+				}),
+			expected: { cursor: "100", resync: { anchor: "100" }, syncError: expect.stringContaining("Importing") },
+		},
+		{
+			name: "recovery is requested",
+			during: (s) => s.admin.mutation(api.gmailConversations.restartRecovery, { siteUrl }),
+			expected: { cursor: "100", forceRecovery: true, syncError: expect.stringContaining("recovery requested") },
+		},
+		{
+			name: "a pending page appears after acquire",
+			during: (s) => s.t.run((ctx) => ctx.db.patch(s.mailboxId, { pending })),
+			expected: { cursor: "100", pending, syncError: expect.stringContaining("interrupted") },
+		},
+		{
+			name: "Gmail history moves backwards",
+			historyId: "99",
+			expected: { cursor: "100", syncError: expect.stringContaining("interrupted") },
+		},
+	])("stops exactly as the full path does when $name", async ({ historyId, during, expected }) => {
+		const fast = await emptyRun(false, {}, historyId, during),
+			full = await emptyRun(true, {}, historyId, during);
+		expect(fast.result).toBe(false);
+		expect(full.result).toBe(false);
+		expect(fast.row).toEqual(full.row);
+		expect(fast.row).toMatchObject(expected);
+	});
+
+	test("the one-step finish validates the page and declines while recovery work remains", async () => {
+		const s = await setup(),
+			held = { lease: "held", leaseExpiresAt: Date.now() + 90_000 };
+		await s.t.run((ctx) => ctx.db.patch(s.mailboxId, held));
+		const attempt = (page: { endHistoryId: string; done: boolean; nextPageToken?: string }) =>
+			s.t.mutation(internal.gmailState.finishEmptySync, { mailboxId: s.mailboxId, lease: "held", ...page });
+		await expect(attempt({ endHistoryId: "0", done: true })).rejects.toThrow("Invalid Gmail history");
+		await expect(attempt({ endHistoryId: "99", done: true })).rejects.toThrow("backwards");
+		await expect(attempt({ endHistoryId: "200", done: false })).rejects.toThrow("Invalid history page");
+		await expect(attempt({ endHistoryId: "200", done: true, nextPageToken: "page2" })).rejects.toThrow("Invalid history page");
+		expect(await attempt({ endHistoryId: "200", done: false, nextPageToken: "page2" })).toBe(false);
+		for (const work of [{ pending }, { resync: { anchor: "100" } }, { pageToken: "page2" }, { forceRecovery: true }]) {
+			await s.t.run((ctx) => ctx.db.patch(s.mailboxId, work));
+			const before = await row(s);
+			expect(await attempt({ endHistoryId: "200", done: true })).toBe(false);
+			expect(await row(s)).toEqual(before);
+			await s.t.run((ctx) =>
+				ctx.db.patch(s.mailboxId, { pending: undefined, resync: undefined, pageToken: undefined, forceRecovery: undefined }),
+			);
+		}
+		expect(await row(s)).toMatchObject({ cursor: "100", ...held });
+		expect(await attempt({ endHistoryId: "200", done: true })).toBe(true);
+	});
+
+	test("multi-page history keeps the full path, even when every page is empty", async () => {
+		const s = await setup();
+		mockGmail((url) =>
+			response({ historyId: "200", ...(url.searchParams.has("pageToken") ? {} : { nextPageToken: "page2" }) }),
+		);
+		const first = await sync(s);
+		expect(first.result).toBe(false);
+		expect(await row(s)).toMatchObject({ cursor: "100", pageToken: "page2" });
+		const last = await sync(s);
+		expect(last.result).toBe(true);
+		expect(await row(s)).toMatchObject({ cursor: "200" });
+		expect(await row(s)).not.toHaveProperty("pageToken");
+		for (const run of [first, last]) {
+			expect(run.calls).toContain("stagePage");
+			expect(run.calls).not.toContain("finishEmptySync");
+		}
+	});
+
+	test("expired history still recovers, and only its empty catch-up takes the one-step finish", async () => {
+		const s = await setup();
+		mockGmail((url) => {
+			if (url.pathname.endsWith("/history"))
+				return url.searchParams.get("startHistoryId") === "100" ? response({}, 404) : response({ historyId: "600" });
+			if (url.pathname.endsWith("/profile")) return response({ emailAddress: mailbox, historyId: "500" });
+			if (url.pathname.endsWith("/threads/thread1")) return response({ id: "thread1", messages: [] });
+			throw new Error("Unexpected request");
+		});
+		const expired = await sync(s);
+		expect(expired.result).toBe(false);
+		expect(expired.calls).toEqual(["acquire", "renew", "startResync", "release"]);
+		expect(await row(s)).toMatchObject({ cursor: "100", resync: { anchor: "500" } });
+		const recovered = await sync(s);
+		expect(recovered.result).toBe(false);
+		expect(recovered.calls).toContain("resyncPage");
+		expect(recovered.calls).not.toContain("finishEmptySync");
+		expect(await row(s)).toMatchObject({ cursor: "500", catchingUp: true });
+		const caughtUp = await sync(s);
+		expect(caughtUp.result).toBe(true);
+		expect(caughtUp.calls).toEqual(["acquire", "finishEmptySync"]);
+		expect(await row(s)).toMatchObject({ cursor: "600" });
+		expect(await row(s)).not.toHaveProperty("catchingUp");
+	});
+
+	test("sending works again after an empty run follows linking a conversation", async () => {
+		const s = await setup();
+		const fetcher = mockGmail((url) => {
+			if (url.pathname.endsWith("/history")) return response({ historyId: "200" });
+			if (url.pathname.endsWith("/messages/send")) return response({ id: "sent1", threadId: "linked-thread" });
+			if (url.pathname.endsWith("/threads/thread1")) return response({ id: "thread1", messages: [] });
+			if (url.pathname.endsWith("/threads/linked-thread")) return response({ id: "linked-thread", messages: [{ id: "linked1" }] });
+			if (url.pathname.endsWith("/messages/linked1")) return response({ ...full("linked1"), threadId: "linked-thread" });
+			throw new Error("Unexpected request");
+		});
+		const conversationId = await s.admin.mutation(internal.gmailState.registerThread, {
+			inquiryId: s.inquiryId, mailboxId: s.mailboxId, generation: 1, author: "https://convex.test|sync-owner",
+			threadId: "linked-thread", recipient, subject: "Synthetic conversation",
+		});
+		const health = async () => (await s.admin.query(api.gmailConversations.connection, { siteUrl })).mailbox;
+		// One recovery run per registered conversation, then history catch-up.
+		expect((await sync(s)).result).toBe(false);
+		expect((await sync(s)).result).toBe(false);
+		expect(await row(s)).toMatchObject({ catchingUp: true });
+		expect(await health()).toMatchObject({ recovering: true, problem: expect.any(String) });
+		const caughtUp = await sync(s);
+		expect(caughtUp).toMatchObject({ result: true, calls: ["acquire", "finishEmptySync"] });
+		expect(await health()).toMatchObject({ recovering: false, problem: null });
+		await s.admin.mutation(api.gmailConversations.saveDraft, {
+			conversationId, text: "A deliberate reply", attachmentIds: [], expectedRevision: 0,
+		});
+		const attemptId = await s.admin.mutation(api.gmailConversations.queueSend, {
+			conversationId, requestId: "30000000-0000-4000-8000-000000000001", draftRevision: 1, conversationRevision: 1,
+		});
+		await s.t.action(internal.gmailNode.send, { attemptId });
+		expect(await s.t.run((ctx) => ctx.db.get(attemptId))).toMatchObject({ status: "accepted" });
+		expect(fetcher.mock.calls.filter(([u]) => String(u).includes("/messages/send"))).toHaveLength(1);
+	});
 });
