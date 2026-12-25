@@ -772,6 +772,7 @@ export const create = mutation({
 		),
 		total: v.number(),
 		subtotal: v.optional(v.number()),
+		tax: v.optional(v.number()),
 		stripeFees: v.optional(v.number()),
 		fulfillmentType: v.union(
 			v.literal("lumaprints"),
@@ -940,6 +941,9 @@ export const create = mutation({
 			&& args.stripeFees !== undefined
 			&& !isNonnegativeSafeInteger(args.stripeFees)
 		) throw new Error("Stripe fees must be nonnegative safe-integer minor units");
+		if (args.tax !== undefined && (!isNonnegativeSafeInteger(args.tax) || args.tax > args.total)) {
+			throw new Error("Order tax must be nonnegative safe-integer minor units within the total");
+		}
 
 		let admission = null;
 		if (checkoutSessionAdmission === undefined && args.stripeConnectedAccountId !== undefined) {
@@ -3837,6 +3841,7 @@ async function lookupCustomerOrder(
 		status: order.status,
 		items: order.items,
 		total: order.total,
+		tax: order.tax,
 		trackingNumber: order.trackingNumber,
 		trackingUrl: order.trackingUrl,
 	};

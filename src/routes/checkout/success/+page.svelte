@@ -127,6 +127,12 @@ let { data, form }: { data: PageData; form?: { verifyError?: string } } = $props
       
       <!-- Total -->
       <div class="order-total">
+        {#if data.orderDetails.amountTax > 0}
+          <div class="item-row">
+            <span>Sales tax</span>
+            <span>{formatCents(data.orderDetails.amountTax, data.orderDetails.currency ?? "usd")}</span>
+          </div>
+        {/if}
         <div class="total-row">
           <span>{data.orderDetails.paymentStatus === "paid" ? "Total Paid:" : "Order Total:"}</span>
           <span>{formatCents(data.orderDetails.amountTotal ?? 0, data.orderDetails.currency ?? "usd")}</span>

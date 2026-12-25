@@ -238,6 +238,32 @@ describe("current checkout producer to confirmation", () => {
 		expect(html).toContain("Made-to-order prints");
 	});
 
+	it("charges sales tax on top of the hub price and confirms it as its own row", async () => {
+		const created = await currentPurchase("digital_download");
+		expect(created.automatic_tax).toEqual({ enabled: true });
+		expect(created.line_items?.[0]?.price_data).toMatchObject({
+			unit_amount: 1200,
+			tax_behavior: "exclusive",
+			product_data: { tax_code: "txcd_10000000" },
+		});
+		expect((await confirmation()).html).not.toContain("Sales tax");
+
+		boundary.retrieve.mockResolvedValue(
+			session({
+				metadata: created.metadata,
+				amount_total: 1272,
+				total_details: { amount_tax: 72 },
+				line_items: {
+					data: [{ description: "Digital zine", quantity: 1, amount_tax: 72, amount_total: 1272 }],
+				},
+			}),
+		);
+		const { html } = await confirmation();
+		expect(html).toMatch(/Digital zine<\/span>\s*(?:<!--.*?-->)*\s*<span>\$12\.00/);
+		expect(html).toMatch(/Sales tax<\/span>\s*(?:<!--.*?-->)*\s*<span>\$0\.72/);
+		expect(html).toContain("$12.72");
+	});
+
 	it("keeps original digital ordinals alongside physical items", async () => {
 		boundary.order.mockResolvedValue({
 			checkoutSnapshot: snapshot([{ ...digital, productKind: "merchandise" }, digital, digital]),

@@ -126,6 +126,7 @@ export async function load({ url, cookies }) {
 		sessionId: session.id,
 		customerEmail: session.customer_details?.email,
 		amountTotal: session.amount_total ?? 0,
+		amountTax: session.total_details?.amount_tax ?? 0,
 		currency: session.currency,
 		paymentStatus: session.payment_status,
 
@@ -147,7 +148,8 @@ export async function load({ url, cookies }) {
 			session.line_items?.data.map((item) => ({
 				description: item.description,
 				quantity: item.quantity,
-				amount: item.amount_total,
+				// Shown before tax; the tax row and total carry it.
+				amount: item.amount_total - (item.amount_tax ?? 0),
 			})) || [],
 
 		fulfillment,

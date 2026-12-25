@@ -174,6 +174,50 @@ https://angelsrest.online`);
 		expect(payload.html).not.toContain("buyer@example.com");
 	});
 
+	it("lists sales tax separately and keeps line totals before tax", async () => {
+		const taxed = {
+			session: {
+				...baseSession,
+				amount_total: 2650,
+				total_details: { amount_tax: 150 },
+				payment_status: "paid",
+				payment_intent: "pi_test_123",
+			},
+			customerEmail: "buyer@example.com",
+			shippingDetails,
+			lineItems: [{ ...lineItems[0], amount_tax: 150, amount_total: 2650 }],
+			orderNumber: "ORD-002",
+		};
+		const customer = resend();
+		await sendCustomerConfirmation(customer as any, { ...taxed, fulfillmentType: "lumaprints" });
+		const owner = resend();
+		await sendAdminNotification(owner as any, taxed);
+
+		for (const mock of [customer, owner]) {
+			const payload = mock.emails.send.mock.calls[0]?.[0];
+			expect(payload.text).toContain("Sales tax: $1.50\nTotal: $26.50");
+			expect(payload.text).toContain("• Archival print (2 × $12.50) — $25.00");
+			expect(payload.html).toContain("Sales tax");
+			expect(payload.html).toContain("$1.50");
+		}
+	});
+
+	it("omits the sales tax line when none was charged", async () => {
+		const mockResend = resend();
+		await sendCustomerConfirmation(mockResend as any, {
+			session: baseSession,
+			customerEmail: "buyer@example.com",
+			shippingDetails,
+			lineItems,
+			orderNumber: "ORD-003",
+			fulfillmentType: "lumaprints",
+		});
+
+		const payload = mockResend.emails.send.mock.calls[0]?.[0];
+		expect(payload.text).not.toContain("Sales tax");
+		expect(payload.html).not.toContain("Sales tax");
+	});
+
 	it("uses the resolved tenant identity for connected-account customer copy", async () => {
 		const mockResend = resend();
 

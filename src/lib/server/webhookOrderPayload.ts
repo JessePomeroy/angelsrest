@@ -39,6 +39,8 @@ export type ConvexOrderCreatePayload = {
 	}>;
 	total: number;
 	subtotal?: number;
+	/** Sent only when tax was charged, so a backend without the field still accepts untaxed orders. */
+	tax?: number;
 	fulfillmentType: "self" | "digital";
 	paperName?: string;
 	paperSubcategoryId?: string;
@@ -75,6 +77,7 @@ export function buildConvexOrderCreatePayload({
 	if (printInputVersion !== undefined && printInputVersion !== "1") {
 		throw new CheckoutSnapshotProtocolError("Unsupported frozen print protocol");
 	}
+	const tax = lineItems.reduce((sum, item) => sum + (item.amount_tax ?? 0), 0);
 
 	return {
 		webhookSecret,
@@ -114,10 +117,12 @@ export function buildConvexOrderCreatePayload({
 		items: lineItems.map((item) => ({
 			productName: item.description || "Unknown Product",
 			quantity: item.quantity || 1,
-			price: item.amount_total || item.price?.unit_amount || 0,
+			// Item prices exclude sales tax; the order total includes it.
+			price: item.amount_total - (item.amount_tax ?? 0) || item.price?.unit_amount || 0,
 		})),
 		total: session.amount_total || 0,
 		subtotal: session.amount_subtotal || undefined,
+		...(tax > 0 ? { tax } : {}),
 		fulfillmentType: isDigital ? "digital" : "self",
 		paperName: session.metadata?.paperName || undefined,
 		paperSubcategoryId: session.metadata?.paperSubcategoryId || undefined,
