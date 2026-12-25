@@ -18,6 +18,7 @@ import { api } from "$convex/api";
 import { bindCheckoutSession, isCheckoutSessionOwner } from "$lib/server/checkoutBinding";
 import { hasCheckoutSnapshotMarker } from "$lib/server/checkoutSnapshotConsumer";
 import { getConvex } from "$lib/server/convexClient";
+import { readWithin } from "$lib/server/readDeadline";
 import { getStripe } from "$lib/server/stripeClient";
 import { getWebhookSecret } from "$lib/server/webhookSecret";
 import type { SavedOrder } from "./orderUpdates";
@@ -29,10 +30,12 @@ type Fulfillment = SavedOrder["fulfillment"] | "pending" | "unpaid";
  * Call only after buyer verification; the snapshot itself is never exposed.
  */
 async function readSavedOrder(sessionId: string): Promise<SavedOrder | null> {
-	const order = await getConvex().query(api.orders.resolvePaidDownloadOrder, {
-		stripeSessionId: sessionId,
-		webhookSecret: getWebhookSecret(),
-	});
+	const order = await readWithin(
+		getConvex().query(api.orders.resolvePaidDownloadOrder, {
+			stripeSessionId: sessionId,
+			webhookSecret: getWebhookSecret(),
+		}),
+	);
 	// This projection also covers refunds still pending reconciliation.
 	if (order?.refunded) return { fulfillment: "unavailable", downloadItems: [] };
 	const snapshot = order?.checkoutSnapshot;
@@ -79,9 +82,11 @@ export async function load({ url, cookies }) {
 	// strictly for rendering order details.)
 	let session: Stripe.Checkout.Session;
 	try {
-		session = await stripe.checkout.sessions.retrieve(sessionId, {
-			expand: ["line_items", "customer_details", "shipping_cost"],
-		});
+		session = await readWithin(
+			stripe.checkout.sessions.retrieve(sessionId, {
+				expand: ["line_items", "customer_details", "shipping_cost"],
+			}),
+		);
 	} catch (err) {
 		console.error("Error fetching order details:", err);
 		return {
