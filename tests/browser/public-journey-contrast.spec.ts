@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import sharp from "sharp";
 
-test("lightbox controls stay outside the photograph and remain readable", async ({ page }) => {
+test("lightbox controls stay outside the photograph and remain readable", { tag: "@phone-chrome" }, async ({ page }) => {
 	const whiteImage = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900"><rect width="1600" height="900" fill="white"/></svg>')}`;
 	await page.goto(`/?fixture=content&kind=gallery&portfolio-image=${encodeURIComponent(whiteImage)}`);
 	await page.getByRole("button", { name: "Open portfolio lightbox" }).click();

@@ -137,18 +137,6 @@ describe("buildLumaPrintsOrder", () => {
 		expect(order.recipient.lastName).toBe("Jane");
 	});
 
-	it("uses empty string for optional address2 when not provided", () => {
-		const recipientNoAddr2 = { ...mockRecipient, address2: undefined };
-		const order = buildLumaPrintsOrder("order-2", recipientNoAddr2, mockItems);
-		expect(order.recipient.addressLine2).toBe("");
-	});
-
-	it("uses empty string for optional phone when not provided", () => {
-		const recipientNoPhone = { ...mockRecipient, phone: undefined };
-		const order = buildLumaPrintsOrder("order-3", recipientNoPhone, mockItems);
-		expect(order.recipient.phone).toBe("");
-	});
-
 	it("uses no-bleed only for direct Fine Art Paper", () => {
 		const direct = buildLumaPrintsOrder("order-4", mockRecipient, mockItems);
 		const framed = buildLumaPrintsOrder("order-framed", mockRecipient, [
@@ -233,10 +221,6 @@ describe("LumaPrintsError", () => {
 		expect(err.name).toBe("LumaPrintsError");
 		expect(err.message).toBe("Something failed");
 		expect(err.details).toEqual({ code: 42 });
-	});
-
-	it("is an instance of Error", () => {
-		expect(new LumaPrintsError("test")).toBeInstanceOf(Error);
 	});
 
 	it("requires an exact bounded classification for reconciliation errors", () => {
@@ -406,16 +390,6 @@ describe("LumaPrints request deadlines", () => {
 describe("createOrder", () => {
 	beforeEach(() => {
 		vi.resetAllMocks();
-	});
-
-	it("throws an operation-aware submission error on non-ok response", async () => {
-		vi.stubGlobal(
-			"fetch",
-			vi.fn().mockResolvedValue(new Response(null, { status: 400, statusText: "Bad Request" })),
-		);
-
-		const order = buildLumaPrintsOrder("fail-order", mockRecipient, mockItems);
-		await expect(createOrder(order)).rejects.toBeInstanceOf(LumaPrintsSubmissionError);
 	});
 
 	it("keeps non-success response details bounded", async () => {

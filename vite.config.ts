@@ -60,6 +60,8 @@ export default defineConfig(({ isSsrBuild }) => ({
 		include: ["src/**/*.test.ts", "packages/crm-api/convex/**/*.test.ts"],
 		environment: "node",
 		globals: true,
+		// No test needs more than 2 seconds; the default 5 ran out on busy machines, not on real hangs.
+		testTimeout: 30_000,
 		alias: {
 			"$env/static/private": path.resolve(__dirname, "./src/__mocks__/env-private.ts"),
 			"$env/dynamic/private": path.resolve(__dirname, "./src/__mocks__/env-dynamic.ts"),

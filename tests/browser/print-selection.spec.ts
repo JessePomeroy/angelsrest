@@ -9,7 +9,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 for (const kind of ["product", "set"]) {
-	test(`${kind} shows the same resolved price and finish summary in both purchase presentations`, async ({ page }) => {
+	test(`${kind} shows the same resolved price and finish summary in both purchase presentations`, { tag: "@desktop-only" }, async ({ page }) => {
 		await page.goto(`/?fixture=print&kind=${kind}`);
 		const summaries = page.locator(".desktop-selection, .mobile-selection");
 		await expect(summaries).toHaveText(["Archival Matte · 8×10", "Archival Matte · 8×10"]);
@@ -57,7 +57,7 @@ for (const kind of ["product", "set"]) {
 		await expect(page.getByRole("region", { name: "Notifications" }).getByRole("status")).toContainText("Fixture checkout unavailable");
 	});
 
-	test(`${kind} normalizes finishes, canvas, unavailable sizes, and reused page data`, async ({ page }) => {
+	test(`${kind} normalizes finishes, canvas, unavailable sizes, and reused page data`, { tag: "@desktop-only" }, async ({ page }) => {
 		const errors: string[] = [];
 		page.on("pageerror", error => errors.push(error.message));
 		await page.goto(`/?fixture=print&kind=${kind}`);
@@ -137,7 +137,7 @@ for (const kind of ["product", "set"]) {
 	});
 }
 
-test("two page instances have independent selectors and unique control labels", async ({ page }) => {
+test("two page instances have independent selectors and unique control labels", { tag: "@desktop-only" }, async ({ page }) => {
 	await page.goto("/?fixture=print&kind=both");
 	const product = page.getByRole("region", { name: "Product", exact: true });
 	const set = page.getByRole("region", { name: "Print set", exact: true });

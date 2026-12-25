@@ -25,7 +25,7 @@ test("requires both confirmations and posts only the configured reference", asyn
 	await expect(page.getByRole("heading", { name: "Local supplier setup response" })).toBeVisible();
 });
 
-test("changing the selected store clears earlier ownership and billing confirmations", async ({ page }) => {
+test("changing the selected store clears earlier ownership and billing confirmations", { tag: "@desktop-only" }, async ({ page }) => {
 	await page.goto("/?fixture=lumaprints-setup");
 	await page.getByLabel("Configured store").selectOption("lp_fixture_client_original");
 	await page.getByRole("checkbox").nth(0).check();
@@ -36,7 +36,7 @@ test("changing the selected store clears earlier ownership and billing confirmat
 });
 
 for (const phase of ["disabled", "unauthorized", "unavailable", "unconfigured", "connected", "historical", "error"]) {
-	test(`${phase} remains readable and keeps shop activation separate`, async ({ page }) => {
+	test(`${phase} remains readable and keeps shop activation separate`, { tag: "@phone-chrome" }, async ({ page }) => {
 		const errors: string[] = [];
 		page.on("pageerror", error => errors.push(error.message));
 		await page.goto(`/?fixture=lumaprints-setup&phase=${phase}`);
