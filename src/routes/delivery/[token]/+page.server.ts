@@ -9,6 +9,7 @@ import { api } from "$convex/api";
 import type { Doc, Id } from "$convex/dataModel";
 import { getConvex } from "$lib/server/convexClient";
 import { getGalleryWorkerUrl } from "$lib/server/galleryWorkerUrl";
+import { readWithin } from "$lib/server/readDeadline";
 import type { Actions } from "./$types";
 
 const convex = getConvex();
@@ -50,7 +51,9 @@ export async function load({ params, cookies }) {
 	const { token } = params;
 	const accessGrant = cookies.get(ACCESS_COOKIE) || undefined;
 
-	const result = await convex.query(api.portal.getPublicByToken, { token, accessGrant });
+	const result = await readWithin(
+		convex.query(api.portal.getPublicByToken, { token, accessGrant }),
+	);
 
 	if (!result) {
 		throw error(404, "This gallery link is not valid.");
@@ -95,12 +98,14 @@ export async function load({ params, cookies }) {
 		};
 	}
 
-	const imagePage = await convex.query(api.galleries.getImagesPage, {
-		cursor: null,
-		galleryId: gallery._id,
-		token,
-		accessGrant,
-	});
+	const imagePage = await readWithin(
+		convex.query(api.galleries.getImagesPage, {
+			cursor: null,
+			galleryId: gallery._id,
+			token,
+			accessGrant,
+		}),
+	);
 
 	const workerUrl = getGalleryWorkerUrl();
 
