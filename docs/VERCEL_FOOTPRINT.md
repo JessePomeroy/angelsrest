@@ -35,12 +35,22 @@ successful HTML responses from `/`, `/gallery`, `/gallery/[slug]`, `/blog`, and
 `/blog/[slug]`. Published content changes may take up to one minute to appear in
 cached HTML. Browser caches must revalidate; no stale window is added.
 
-The origin does not mark responses cacheable for cookies, authorization headers,
-queries, SvelteKit data requests, non-GET/HEAD methods, errors, Set-Cookie,
+The origin does not mark HTML cacheable for cookies, authorization headers,
+queries, non-GET/HEAD methods, errors, Set-Cookie,
 restrictive cache headers, or Vary other than Accept-Encoding. An existing public
 CDN entry can still serve public content without reaching the origin; these
 routes must remain strictly public and unpersonalized. Review their loaders and
 layout before adding personalization or expanding the allowlist.
+
+For the same routes and requests, the visitor's own browser may reuse SvelteKit's
+page data (`__data.json`) for 60 seconds (`private, max-age=60`), so going back to
+a page just seen needs no request. The CDN never stores it. Redirects and failed
+loaders, which SvelteKit also sends with status 200, stay `no-store`, as do
+requests for the root layout data, which is how `invalidateAll()` reaches the
+server. `invalidate(key)` looks like a normal navigation: do not use `depends()`
+in these loaders. When a release renames or removes a field these loaders return,
+a browser that fetched the old data less than a minute earlier can show that page
+broken until the minute ends or the visitor reloads.
 
 Shop prices, checkout, APIs, admin, customer lookup, and private delivery pages
 are excluded. Private media authorization stays intact. CDN hits can reduce
