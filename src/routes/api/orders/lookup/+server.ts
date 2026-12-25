@@ -1,8 +1,9 @@
-import { json } from "@sveltejs/kit";
+import { isHttpError, json } from "@sveltejs/kit";
 import { api } from "$convex/api";
 import { env } from "$env/dynamic/private";
 import { SITE_DOMAIN } from "$lib/config/site";
 import { getConvex } from "$lib/server/convexClient";
+import { readWithin } from "$lib/server/readDeadline";
 import { verifyTurnstileToken } from "$lib/server/turnstile";
 import { validateEmail } from "$lib/server/validation";
 
@@ -64,12 +65,14 @@ async function lookupOrder(
 	}
 
 	try {
-		const order = await getConvex().query(api.orders.lookupForCustomer, {
-			siteUrl,
-			email: normalizedEmail,
-			orderNumber: normalizedOrderNumber,
-			lookupSecret,
-		});
+		const order = await readWithin(
+			getConvex().query(api.orders.lookupForCustomer, {
+				siteUrl,
+				email: normalizedEmail,
+				orderNumber: normalizedOrderNumber,
+				lookupSecret,
+			}),
+		);
 
 		if (!order) {
 			return lookupJson({ error: "Order not found" }, 404);
@@ -78,6 +81,8 @@ async function lookupOrder(
 		return lookupJson({ order });
 	} catch (err) {
 		console.error("Order lookup error:", err);
+		if (isHttpError(err, 503))
+			return lookupJson({ error: "Order lookup is temporarily unavailable" }, 503);
 		return lookupJson({ error: "Failed to look up order" }, 500);
 	}
 }
