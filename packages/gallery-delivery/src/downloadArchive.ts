@@ -6,6 +6,7 @@ import {
 	type FileSystemWritableFileStreamLike,
 } from "./downloadWritable";
 import type { GalleryDownloadImage } from "./downloadPlan";
+import { writableChunk } from "./downloadTransfer";
 
 type SaveFilePickerWindow = Window &
 	typeof globalThis & {
@@ -104,14 +105,6 @@ function concatChunks(chunks: Uint8Array[]) {
 		offset += chunk.byteLength;
 	}
 	return output;
-}
-
-function writableChunk(chunk: Uint8Array) {
-	return chunk.buffer instanceof ArrayBuffer &&
-		chunk.byteOffset === 0 &&
-		chunk.byteLength === chunk.buffer.byteLength
-		? chunk.buffer
-		: chunk.slice().buffer;
 }
 
 function zipSafeName(name: string) {
