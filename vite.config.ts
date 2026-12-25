@@ -44,6 +44,8 @@ export default defineConfig(({ isSsrBuild }) => ({
 	ssr: {
 		noExternal: [/^@jessepomeroy\/admin(?:\/|$)/, /^@convex-dev\/better-auth(?:\/|$)/],
 	},
+	// Browser tracing is off (`tracesSampleRate: 0`), so drop its code from the client bundle.
+	define: { __SENTRY_TRACING__: false },
 	build: {
 		minify: "esbuild",
 		chunkSizeWarningLimit: 900,
