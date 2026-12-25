@@ -33,8 +33,6 @@ export default defineConfig({
 		emptyOutDir: true,
 		minify: false,
 		reportCompressedSize: false,
-		// A named chunk lets the reduced-motion test see whether the 3D library was requested.
-		rollupOptions: { output: { manualChunks: { three: ["three"] } } },
 	},
 	preview: { host: "127.0.0.1", port: 5196, strictPort: true },
 });
