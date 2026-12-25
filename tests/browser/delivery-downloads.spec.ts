@@ -126,6 +126,33 @@ test("unmount cancels a prepared ZIP with the original capability and stops poll
  await expect(page.getByRole("status")).toHaveCount(0);
 });
 
+test("a prepared ZIP survives failed status checks and downloads once it is ready", async ({ page }) => {
+ const requests: string[] = [];
+ const status = (state: string) => ({ contentType: "application/json", body: JSON.stringify({ status: state, requestId: "fixture-request", imageCount: 4, totalBytes: 4 * 1024 ** 3, archiveBytes: 0, processedBytes: 0, ...(state === "ready" ? { archiveDownloadPath: "/download/zip/prepare/fixture-request/archive" } : {}) }) });
+ await page.route("**/download/zip/prepare**", async route => {
+  const path = new URL(route.request().url()).pathname;
+  requests.push(path.endsWith("/archive") ? "archive" : path.endsWith("/prepare") ? "prepare" : "check");
+  if (path.endsWith("/archive")) return route.fulfill({ headers: { "Content-Disposition": "attachment" }, contentType: "application/zip", body: "fixture" });
+  const check = requests.filter(name => name === "check").length;
+  if (check === 1) return route.abort("connectionreset");
+  if (check === 2) return route.fulfill({ status: 503, contentType: "text/plain", body: "Service unavailable" });
+  return route.fulfill(status(check === 3 ? "ready" : "building"));
+ });
+ await page.clock.install();
+ await page.goto("/?fixture=delivery-downloads&large");
+ const download = page.waitForEvent("download");
+ await page.getByRole("button", { name: "download all", exact: true }).click();
+ for (const checks of [1, 2, 3]) {
+  await expect(async () => {
+   await page.clock.runFor(1000);
+   expect(requests.filter(name => name === "check").length).toBeGreaterThanOrEqual(checks);
+  }).toPass();
+ }
+ await download;
+ expect(requests.filter(name => name === "prepare")).toHaveLength(1);
+ await expect(page.getByText("Download failed. Please try again.")).toHaveCount(0);
+});
+
 test("paged galleries resolve selection before requesting a save-location click", async ({ page }) => {
  await page.goto("/?fixture=delivery-downloads&count=55&paged");
  await page.evaluate(() => {

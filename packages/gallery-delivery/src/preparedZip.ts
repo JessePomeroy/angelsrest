@@ -29,6 +29,9 @@ export type PreparedZipProgress = PreparedZipStatusResponse;
 
 type FetchLike = typeof fetch;
 
+/** Waits after failed status checks: about half a minute online before giving up. */
+const STATUS_RETRY_DELAYS_MS = [2000, 2000, 4000, 8000, 16_000];
+
 type SaveFilePickerWindow = Window &
 	typeof globalThis & {
 		showSaveFilePicker?: (options?: {
@@ -152,6 +155,7 @@ export async function runPreparedZipDownload({
 		clearTimeout: window.clearTimeout,
 		fetch: window.fetch.bind(window),
 		initialStatus,
+		isOffline: () => !window.navigator.onLine,
 		onStatus: onProgress,
 		setTimeout: window.setTimeout,
 		signal: controller.signal,
@@ -226,6 +230,7 @@ export async function waitForPreparedZipArchive({
 	clearTimeout,
 	fetch,
 	initialStatus,
+	isOffline,
 	onStatus,
 	pollIntervalMs = 2000,
 	setTimeout,
@@ -237,6 +242,8 @@ export async function waitForPreparedZipArchive({
 	clearTimeout: (id: ReturnType<typeof globalThis.setTimeout>) => void;
 	fetch: FetchLike;
 	initialStatus: PreparedZipStatusResponse;
+	/** While this is true, failed status checks are repeated without limit. */
+	isOffline?: () => boolean;
 	onStatus?: (status: PreparedZipProgress) => void;
 	pollIntervalMs?: number;
 	setTimeout: (callback: () => void, delay: number) => ReturnType<typeof globalThis.setTimeout>;
@@ -268,14 +275,27 @@ export async function waitForPreparedZipArchive({
 		}
 
 		await abortableDelay({ clearTimeout, delayMs: pollIntervalMs, setTimeout, signal });
-		const response = await fetch(
-			galleryPreparedZipStatusUrl(workerUrl, status.requestId, token, accessGrant),
-			{
-				signal,
-			},
-		);
-		status = await readPreparedZipStatusResponse(response);
+		const url = galleryPreparedZipStatusUrl(workerUrl, status.requestId, token, accessGrant);
+		for (let failures = 0; ; failures++) {
+			try {
+				status = await readPreparedZipStatusResponse(await fetch(url, { signal }));
+				break;
+			} catch (error) {
+				// The archive is built on the server, so one unanswered check says nothing about it.
+				const delayMs =
+					STATUS_RETRY_DELAYS_MS[failures] ??
+					(isOffline?.() ? STATUS_RETRY_DELAYS_MS.at(-1) : undefined);
+				if (signal?.aborted || !isTemporaryStatusFailure(error) || delayMs === undefined) throw error;
+				await abortableDelay({ clearTimeout, delayMs, setTimeout, signal });
+			}
+		}
 	}
+}
+
+/** No answer, or one that asks to try later. A refusal or an unreadable reply is final. */
+function isTemporaryStatusFailure(error: unknown) {
+	if (!(error instanceof PreparedZipDownloadError)) return true;
+	return error.status !== undefined && (error.status >= 500 || [408, 429].includes(error.status));
 }
 
 export function triggerPreparedZipArchiveDownload({
