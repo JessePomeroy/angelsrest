@@ -14,6 +14,7 @@ const video = params.has("video");
 const portraitPreview = params.has("portrait")
  ? "data:image/svg+xml," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="480" height="960"><rect width="480" height="960" fill="#74828f"/></svg>')
  : null;
+const previewServer = params.get("previews");
 const completeData = {
  ...deliveryData,
  accessGrant: "fixture-grant",
@@ -25,7 +26,9 @@ const completeData = {
   filename: filename ?? image.filename,
   canPreview: !raw,
   fileLabel: raw ? filename?.split(".").at(-1)?.toUpperCase() ?? "RAW" : video ? "MP4" : image.fileLabel,
-  previewUrl: video
+  previewUrl: previewServer
+   ? `${previewServer}/${index + 1}.svg`
+   : video
    ? `https://gallery-worker.thinkingofview.workers.dev/image/fixture-${index}.mp4?token=fixture-token`
    : portraitPreview ?? image.previewUrl,
   isVideo: video,
