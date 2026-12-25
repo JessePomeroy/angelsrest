@@ -24,8 +24,10 @@ const galleryLink = {
 beforeEach(() => {
 	vi.useFakeTimers();
 	query.mockReset();
+	vi.spyOn(console, "error").mockImplementation(() => {});
 });
 afterEach(() => {
+	vi.restoreAllMocks();
 	vi.useRealTimers();
 });
 
@@ -37,7 +39,7 @@ describe("readWithin", () => {
 		expect(vi.getTimerCount()).toBe(0);
 	});
 
-	it("waits the whole limit, then answers with a retryable 503", async () => {
+	it("waits the whole limit, then logs it and answers with a retryable 503", async () => {
 		const settled = vi.fn();
 		const waiting = readWithin(never()).catch(settled);
 		await vi.advanceTimersByTimeAsync(9_999);
@@ -45,6 +47,7 @@ describe("readWithin", () => {
 		await vi.advanceTimersByTimeAsync(1);
 		await waiting;
 		expect(settled).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ status: 503 }));
+		expect(console.error).toHaveBeenCalledExactlyOnceWith("Gave up on a read after 10000 ms");
 	});
 
 	it("ignores an error that arrives after the limit", async () => {

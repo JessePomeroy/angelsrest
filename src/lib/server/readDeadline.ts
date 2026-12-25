@@ -14,7 +14,11 @@ export async function readWithin<T>(read: Promise<T>, limitMs = READ_LIMIT_MS): 
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	const limit = new Promise<void>((resolve) => {
 		timer = setTimeout(resolve, limitMs);
-	}).then(() => error(503, "This is taking too long. Please try again."));
+	}).then(() => {
+		// SvelteKit reports only unexpected errors, so this one has to say so itself.
+		console.error(`Gave up on a read after ${limitMs} ms`);
+		error(503, "This is taking too long. Please try again.");
+	});
 	try {
 		return await Promise.race([read, limit]);
 	} finally {
