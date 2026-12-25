@@ -1,16 +1,11 @@
-import {
-	abortReason,
-	throwIfAborted,
-	raceWithAbort,
-	withGalleryWritable,
-	type FileSystemWritableFileStreamLike,
-} from "./downloadWritable";
 import type { GalleryDownloadPlan } from "./downloadPlan";
+import { fetchGalleryFile, saveGalleryFile } from "./downloadTransfer";
 import {
 	galleryPreparedZipArchiveUrl,
 	galleryPreparedZipCancelUrl,
 	galleryPreparedZipStatusUrl,
 } from "./downloadUrls";
+import { throwIfAborted, type FileSystemWritableFileStreamLike } from "./downloadWritable";
 
 export type PreparedZipStatus = "queued" | "building" | "ready" | "failed" | "canceled" | "expired";
 
@@ -357,45 +352,20 @@ export async function savePreparedZipArchiveResponseToFile({
 	url: string;
 	window: Window & typeof globalThis;
 }) {
-	throwIfAborted(signal);
+	const file = { window, url, signal };
+	const failure = (response: Response) =>
+		new PreparedZipDownloadError("Prepared ZIP archive download failed.", response.status);
 
-	const response = await raceWithAbort(window.fetch(url, { signal }), signal);
-	if (!response.ok) {
-		throw new PreparedZipDownloadError("Prepared ZIP archive download failed.", response.status);
-	}
+	const response = await fetchGalleryFile(file);
+	if (!response.ok) throw failure(response);
 
-	const writable = await archiveFile.file.createWritable();
-
-	const totalBytes = parseContentLength(response.headers.get("content-length"));
-	let savedBytes = 0;
-
-	await withGalleryWritable(writable, signal, async ({ write, abort }) => {
-		if (response.body) {
-			const reader = response.body.getReader();
-			const abortReader = async () => {
-				await Promise.allSettled([reader.cancel(abortReason(signal)), abort()]);
-			};
-			try {
-				while (true) {
-					throwIfAborted(signal);
-					const { value, done } = await raceWithAbort(reader.read(), signal, abortReader);
-					if (done) break;
-					throwIfAborted(signal);
-					if (!value) continue;
-					await write(writableChunk(value));
-					savedBytes += value.byteLength;
-					onProgress?.({ savedBytes, totalBytes, filename: archiveFile.filename });
-				}
-			} finally {
-				reader.releaseLock();
-			}
-		} else {
-			throwIfAborted(signal);
-			const blob = await response.blob();
-			await write(blob);
-			savedBytes = blob.size;
-			onProgress?.({ savedBytes, totalBytes, filename: archiveFile.filename });
-		}
+	await saveGalleryFile({
+		file,
+		response,
+		writable: await archiveFile.file.createWritable(),
+		failure,
+		onProgress: (savedBytes, totalBytes) =>
+			onProgress?.({ savedBytes, totalBytes, filename: archiveFile.filename }),
 	});
 }
 
@@ -469,21 +439,6 @@ function preparedZipArchiveFilename(filename: string) {
 		.trim();
 	const base = safeName || "gallery.zip";
 	return base.toLowerCase().endsWith(".zip") ? base : `${base}.zip`;
-}
-
-function parseContentLength(value: string | null) {
-	if (!value) return undefined;
-	const bytes = Number(value);
-	if (!Number.isSafeInteger(bytes) || bytes < 0) return undefined;
-	return bytes;
-}
-
-function writableChunk(chunk: Uint8Array) {
-	return chunk.buffer instanceof ArrayBuffer &&
-		chunk.byteOffset === 0 &&
-		chunk.byteLength === chunk.buffer.byteLength
-		? chunk.buffer
-		: chunk.slice().buffer;
 }
 
 function abortableDelay({
