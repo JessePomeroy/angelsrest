@@ -18,6 +18,7 @@ import { api } from "$convex/api";
 import { bindCheckoutSession, isCheckoutSessionOwner } from "$lib/server/checkoutBinding";
 import { hasCheckoutSnapshotMarker } from "$lib/server/checkoutSnapshotConsumer";
 import { getConvex } from "$lib/server/convexClient";
+import { readWithin } from "$lib/server/readDeadline";
 import { getStripe } from "$lib/server/stripeClient";
 import { getWebhookSecret } from "$lib/server/webhookSecret";
 
@@ -55,9 +56,11 @@ export async function load({ url, cookies }) {
 	// strictly for rendering order details.)
 	let session: Stripe.Checkout.Session;
 	try {
-		session = await stripe.checkout.sessions.retrieve(sessionId, {
-			expand: ["line_items", "customer_details", "shipping_cost"],
-		});
+		session = await readWithin(
+			stripe.checkout.sessions.retrieve(sessionId, {
+				expand: ["line_items", "customer_details", "shipping_cost"],
+			}),
+		);
 	} catch (err) {
 		console.error("Error fetching order details:", err);
 		return {
@@ -89,10 +92,12 @@ export async function load({ url, cookies }) {
 		try {
 			// Current Checkout metadata carries an opaque handle, not product flags.
 			// Read the stored order only after buyer verification; expose no snapshot.
-			const order = await getConvex().query(api.orders.resolvePaidDownloadOrder, {
-				stripeSessionId: session.id,
-				webhookSecret: getWebhookSecret(),
-			});
+			const order = await readWithin(
+				getConvex().query(api.orders.resolvePaidDownloadOrder, {
+					stripeSessionId: session.id,
+					webhookSecret: getWebhookSecret(),
+				}),
+			);
 			const snapshot = order?.checkoutSnapshot;
 			if (order?.refunded) {
 				// This projection also covers refunds still pending reconciliation.
