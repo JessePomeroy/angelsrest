@@ -18,10 +18,37 @@ import { api } from "$convex/api";
 import { bindCheckoutSession, isCheckoutSessionOwner } from "$lib/server/checkoutBinding";
 import { hasCheckoutSnapshotMarker } from "$lib/server/checkoutSnapshotConsumer";
 import { getConvex } from "$lib/server/convexClient";
+import { readWithin } from "$lib/server/readDeadline";
 import { getStripe } from "$lib/server/stripeClient";
 import { getWebhookSecret } from "$lib/server/webhookSecret";
+import type { SavedOrder } from "./orderUpdates";
 
-type Fulfillment = "pending" | "unpaid" | "unavailable" | "digital" | "physical" | "mixed";
+type Fulfillment = SavedOrder["fulfillment"] | "pending" | "unpaid";
+
+/**
+ * The stored order as the buyer may see it, or null until it can answer.
+ * Call only after buyer verification; the snapshot itself is never exposed.
+ */
+async function readSavedOrder(sessionId: string): Promise<SavedOrder | null> {
+	const order = await readWithin(
+		getConvex().query(api.orders.resolvePaidDownloadOrder, {
+			stripeSessionId: sessionId,
+			webhookSecret: getWebhookSecret(),
+		}),
+	);
+	// This projection also covers refunds still pending reconciliation.
+	if (order?.refunded) return { fulfillment: "unavailable", downloadItems: [] };
+	const snapshot = order?.checkoutSnapshot;
+	if (snapshot?.catalogProvider !== "convex" || snapshot.items.length === 0) return null;
+	const downloadItems = snapshot.items.flatMap((item, ordinal) =>
+		item.productKind === "digital_download" ? [ordinal] : [],
+	);
+	if (downloadItems.length === 0) return { fulfillment: "physical", downloadItems };
+	return {
+		fulfillment: downloadItems.length === snapshot.items.length ? "digital" : "mixed",
+		downloadItems,
+	};
+}
 
 export async function load({ url, cookies }) {
 	const stripe = getStripe();
@@ -55,9 +82,11 @@ export async function load({ url, cookies }) {
 	// strictly for rendering order details.)
 	let session: Stripe.Checkout.Session;
 	try {
-		session = await stripe.checkout.sessions.retrieve(sessionId, {
-			expand: ["line_items", "customer_details", "shipping_cost"],
-		});
+		session = await readWithin(
+			stripe.checkout.sessions.retrieve(sessionId, {
+				expand: ["line_items", "customer_details", "shipping_cost"],
+			}),
+		);
 	} catch (err) {
 		console.error("Error fetching order details:", err);
 		return {
@@ -88,25 +117,9 @@ export async function load({ url, cookies }) {
 		fulfillment = "pending";
 		try {
 			// Current Checkout metadata carries an opaque handle, not product flags.
-			// Read the stored order only after buyer verification; expose no snapshot.
-			const order = await getConvex().query(api.orders.resolvePaidDownloadOrder, {
-				stripeSessionId: session.id,
-				webhookSecret: getWebhookSecret(),
-			});
-			const snapshot = order?.checkoutSnapshot;
-			if (order?.refunded) {
-				// This projection also covers refunds still pending reconciliation.
-				fulfillment = "unavailable";
-			} else if (snapshot?.catalogProvider === "convex" && snapshot.items.length > 0) {
-				downloadItems = snapshot.items.flatMap((item, ordinal) =>
-					item.productKind === "digital_download" ? [ordinal] : [],
-				);
-				fulfillment =
-					downloadItems.length === snapshot.items.length
-						? "digital"
-						: downloadItems.length > 0
-							? "mixed"
-							: "physical";
+			const saved = await readSavedOrder(session.id);
+			if (saved) {
+				({ fulfillment, downloadItems } = saved);
 			} else if (
 				!hasCheckoutSnapshotMarker(session.metadata) &&
 				session.metadata?.isDigital !== "true" &&
@@ -160,6 +173,18 @@ export async function load({ url, cookies }) {
 }
 
 export const actions = {
+	// The open page repeats this while a paid order is still being saved. It needs
+	// the same cookie as the details above and answers without calling Stripe.
+	fulfillment: async ({ request, cookies }) => {
+		const sessionId = String((await request.formData()).get("session_id") ?? "");
+		if (!isCheckoutSessionOwner(cookies, sessionId)) return fail(403);
+		try {
+			return await readSavedOrder(sessionId);
+		} catch {
+			console.error("Could not load checkout fulfillment details");
+			return fail(503);
+		}
+	},
 	verify: async ({ request, cookies }) => {
 		const formData = await request.formData();
 		const sessionId = String(formData.get("session_id") ?? "");
