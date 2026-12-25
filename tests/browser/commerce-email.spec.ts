@@ -44,7 +44,7 @@ async function loadReceipt(page: Page, gmail: boolean, inverted: boolean, blocke
 
 for (const blockedImage of [false, true]) {
 	for (const inverted of [false, true]) {
-		test(`Gmail blend ${inverted ? "inverted" : "light"} keeps dark ink on light paper (${blockedImage ? "blocked" : "loaded"} texture)`, async ({
+		test(`Gmail blend ${inverted ? "inverted" : "light"} keeps dark ink on light paper (${blockedImage ? "blocked" : "loaded"} texture)`, { tag: "@phone-chrome" }, async ({
 			page,
 		}) => {
 			await loadReceipt(page, true, inverted, blockedImage);
@@ -91,7 +91,7 @@ for (const blockedImage of [false, true]) {
 	}
 }
 
-test("other clients retain the texture, normal text colors, and mobile layout", async ({
+test("other clients retain the texture, normal text colors, and mobile layout", { tag: "@phone-chrome" }, async ({
 	page,
 }) => {
 	await loadReceipt(page, false, false);
@@ -108,7 +108,7 @@ test("other clients retain the texture, normal text colors, and mobile layout", 
 	);
 });
 
-test("every visible customer receipt text node has protection, including links and items", async ({
+test("every visible customer receipt text node has protection, including links and items", { tag: "@desktop-only" }, async ({
 	page,
 }) => {
 	const brand = {

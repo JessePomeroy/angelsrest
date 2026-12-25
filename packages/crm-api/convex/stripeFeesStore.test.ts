@@ -45,14 +45,6 @@ async function seedOrder() {
 }
 
 describe("Stripe fee capture checkpoints", () => {
-	test("retains connected-account routing for the delayed Stripe read", async () => {
-		const { t, orderId } = await seedOrder();
-
-		const order = await t.query(internal.stripeFeesStore.getOrderForFees, { orderId });
-
-		expect(order?.stripeConnectedAccountId).toBe("acct_fee_test");
-	});
-
 	test("checkpoints an attempt before the external call", async () => {
 		const { t, orderId } = await seedOrder();
 

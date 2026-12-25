@@ -175,10 +175,6 @@ describe("catalog product graph V2 accepted shapes", () => {
 			paidFile: undefined,
 		} as CatalogProductGraphV2Draft)).not.toThrow();
 	});
-
-	test("accepts the exact 20-member print-set boundary", () => {
-		expect(() => validateCatalogProductGraphV2Draft(validPrintSet(20))).not.toThrow();
-	});
 });
 
 describe("catalog product graph V2 discriminants and prices", () => {

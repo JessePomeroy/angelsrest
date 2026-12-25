@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-test("private previews preserve the basket and disable contact, booking and purchase effects", async ({ page }, testInfo) => {
+test("private previews preserve the basket and disable contact, booking and purchase effects", { tag: "@phone-chrome" }, async ({ page }, testInfo) => {
 	const requests: string[] = [];
 	const errors: string[] = [];
 	page.on("pageerror", (cause) => errors.push(cause.message));
