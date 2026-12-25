@@ -24,7 +24,7 @@ test("print-set controls retain focus, finish state, child spacing and responsiv
 	expect(placeholder.width).toBeCloseTo(placeholder.height, 1);
 });
 
-test("sticky purchase bar keeps observer states, class and bottom offset", async ({ page, isMobile }) => {
+test("sticky purchase bar keeps observer states, class and bottom offset", { tag: "@phone-chrome" }, async ({ page, isMobile }) => {
 	test.skip(!isMobile, "Mobile-only purchase bar");
 	await page.setViewportSize({ width: 390, height: 600 });
 	await page.emulateMedia({ colorScheme: "light" });

@@ -97,6 +97,9 @@ for (const scenario of cases) {
 			const opener = page.getByRole("button", { name: "View item 1 of 4", exact: true });
 			await opener.click();
 			const dialog = page.getByRole("dialog", { name: "Gallery lightbox" });
+			// Opening focuses Close on the next frame. Wait for it, or it can land between the Tab presses below.
+			const close = dialog.getByRole("button", { name: "Close lightbox" });
+			await expect(close).toBeFocused();
 			await expect(dialog.locator(".lightbox-counter")).toHaveText("1 / 4");
 			await expect(dialog.locator(".lightbox-filename")).toHaveText(scenario.filename);
 			const preview = dialog.getByRole("img");
@@ -144,7 +147,6 @@ for (const scenario of cases) {
 				await download.click({ trial: true });
 			}
 			if (scenario.favorites) await favorite.click({ trial: true });
-			const close = dialog.getByRole("button", { name: "Close lightbox" });
 			await close.focus();
 			await page.keyboard.press("Tab");
 			await expect.poll(() => dialog.evaluate((element) => element.contains(document.activeElement))).toBe(true);

@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 
 const fixture = (state: string) => `/?fixture=commerce-intake&state=${state}`;
 
-test("blocked work shows its cause, scoped identities and an explicit recovery reason", async ({ page }) => {
+test("blocked work shows its cause, scoped identities and an explicit recovery reason", { tag: "@desktop-only" }, async ({ page }) => {
 	await page.goto(fixture("blocked"));
 	await expect(page.getByRole("heading", { name: "Background intake" })).toBeVisible();
 	await expect(page.getByText("Automatic attempts have reached their limit.")).toBeVisible();
@@ -18,7 +18,7 @@ test("blocked work shows its cause, scoped identities and an explicit recovery r
 	await expect(page.locator("body")).not.toContainText("eventJson");
 });
 
-test("receipt uncertainty only offers a check of persisted evidence", async ({ page }) => {
+test("receipt uncertainty only offers a check of persisted evidence", { tag: "@desktop-only" }, async ({ page }) => {
 	await page.goto(fixture("uncertain"));
 	await page.getByText("Event details and recovery", { exact: true }).click();
 	await expect(page.getByLabel("Recovery reason").locator("option")).toHaveCount(2);
@@ -26,14 +26,14 @@ test("receipt uncertainty only offers a check of persisted evidence", async ({ p
 });
 
 for (const [state, message] of [["empty", "No matching events"], ["error", "Intake status is unavailable"], ["unauthorized", "Sign in with platform creator access to review intake."]] as const) {
-	test(`${state} status is explicit`, async ({ page }) => {
+	test(`${state} status is explicit`, { tag: "@desktop-only" }, async ({ page }) => {
 		await page.goto(fixture(state));
 		await expect(page.getByText(message, { exact: true })).toBeVisible();
 		await expect(page.getByRole("button", { name: "Apply recovery" })).toHaveCount(0);
 	});
 }
 
-test("completed and currently leased work have no recovery submission", async ({ page }) => {
+test("completed and currently leased work have no recovery submission", { tag: "@desktop-only" }, async ({ page }) => {
 	for (const state of ["done", "processing"]) {
 		await page.goto(fixture(state));
 		await page.getByText("Event details and recovery", { exact: true }).click();
@@ -41,7 +41,7 @@ test("completed and currently leased work have no recovery submission", async ({
 	}
 });
 
-test("native disclosures support keyboard access and the layout fits its viewport", async ({ page }) => {
+test("native disclosures support keyboard access and the layout fits its viewport", { tag: "@phone-chrome" }, async ({ page }) => {
 	await page.goto(fixture("overdue"));
 	const summary = page.getByText("Event details and recovery", { exact: true });
 	await summary.focus(); await page.keyboard.press("Enter");

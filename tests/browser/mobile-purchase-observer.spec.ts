@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-test("queued visibility changes keep keyboard navigation above purchase controls", async ({ page, isMobile }) => {
+test("queued visibility changes keep keyboard navigation above purchase controls", { tag: "@phone-chrome" }, async ({ page, isMobile }) => {
 	test.skip(!isMobile, "Mobile purchase controls");
 	test.setTimeout(60_000); // Software rendering can take seconds to draw the first frames.
 	await page.setViewportSize({ width: 402, height: 874 });
