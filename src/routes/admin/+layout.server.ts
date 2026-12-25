@@ -1,6 +1,8 @@
 import { getTenantAdminLayoutData, type TenantAdminLayoutData } from "@jessepomeroy/admin/core";
+import { isHttpError } from "@sveltejs/kit";
 import { env } from "$env/dynamic/private";
 import { requireAuthWithIdentity } from "$lib/server/adminAuth";
+import { readWithin } from "$lib/server/readDeadline";
 import { getSiteAdminAccess } from "$lib/server/siteAdminAuthorization";
 
 type HostAdminLayoutData = TenantAdminLayoutData & { galleryWorkerUrl?: string };
@@ -24,12 +26,16 @@ function layoutData(session: Parameters<typeof getTenantAdminLayoutData>[0]): Ho
  * `adminSession.status` of `unauthenticated`. The client-side AuthGuard
  * handles the login flow; child +page.server.ts loaders read the normalized
  * session state and skip their Convex fetches when it is not authorized.
+ *
+ * A session check that gets no answer proves nothing about the session. It ends
+ * in a retryable 503, never in the signed-out or unauthorized state.
  */
 export async function load({ cookies }): Promise<HostAdminLayoutData> {
 	let session: Awaited<ReturnType<typeof requireAuthWithIdentity>>;
 	try {
-		session = await requireAuthWithIdentity(cookies);
-	} catch {
+		session = await readWithin(requireAuthWithIdentity(cookies));
+	} catch (cause) {
+		if (isHttpError(cause, 503)) throw cause;
 		return layoutData({ status: "unauthenticated" });
 	}
 
@@ -37,7 +43,11 @@ export async function load({ cookies }): Promise<HostAdminLayoutData> {
 		return layoutData({ status: "unauthenticated" });
 	}
 
-	const access = await getSiteAdminAccess(session.token, session.identity.email);
+	// Two calls. The first is a write that changes nothing once access is claimed.
+	const access = await readWithin(
+		getSiteAdminAccess(session.token, session.identity.email),
+		15_000,
+	);
 	if (!access?.authorized || !("enabledFeatures" in access)) {
 		return layoutData({
 			status: "unauthorized",

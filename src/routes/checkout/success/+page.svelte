@@ -12,9 +12,35 @@
 import SEO from "$lib/components/SEO.svelte";
 import { formatCents } from "$lib/utils/format";
 import type { PageData } from "./$types";
+import { watchForOrder } from "./orderUpdates";
 
 // Get order details from server loader
-let { data, form }: { data: PageData; form?: { verifyError?: string } } = $props();
+let { data: loaded, form }: { data: PageData; form?: { verifyError?: string } } = $props();
+
+// What the page shows: the loader's answer, until a paid order that was still
+// being saved turns up and fills in its delivery details.
+let data = $derived(loaded);
+let updating = $state(false);
+let announcement = $state("");
+
+$effect(() => {
+	const pending = loaded;
+	if (!pending.orderDetails || pending.orderDetails.fulfillment !== "pending") return;
+	updating = true;
+	const stop = watchForOrder(pending.orderDetails.sessionId, (saved) => {
+		updating = false;
+		if (!saved) return;
+		data = { ...pending, orderDetails: { ...pending.orderDetails, ...saved } };
+		// A refund replaces the visible status text, which announces itself.
+		if (saved.fulfillment === "unavailable") return;
+		announcement = saved.downloadItems.length > 0 ? "Your downloads are ready." : "Your order details are ready.";
+	});
+	return () => {
+		stop();
+		updating = false;
+		announcement = "";
+	};
+});
 </script>
 
 <!--
@@ -54,6 +80,11 @@ let { data, form }: { data: PageData; form?: { verifyError?: string } } = $props
       {/if}
     </p>
   </div>
+
+  {#if loaded.orderDetails?.fulfillment === "pending"}
+    <!-- Mounted before the order arrives, so screen readers hear the result once. -->
+    <p class="visually-hidden" role="status">{announcement}</p>
+  {/if}
 
   {#if data.unverified}
     <!--
@@ -116,7 +147,8 @@ let { data, form }: { data: PageData; form?: { verifyError?: string } } = $props
       {#if data.orderDetails.items.length > 0}
         <div class="order-section">
           <h3 class="section-heading">Items:</h3>
-          {#each data.orderDetails.items as item, i (item.description ?? i)}
+          <!-- Names repeat when one print is bought in two frames, so they cannot be keys. -->
+          {#each data.orderDetails.items as item, i (i)}
             <div class="item-row">
               <span>{item.description ?? "Item"}</span>
               <span>{formatCents(item.amount ?? 0, data.orderDetails.currency ?? "usd")}</span>
@@ -162,7 +194,9 @@ let { data, form }: { data: PageData; form?: { verifyError?: string } } = $props
         <div class="verification-panel">
           <p role="status">{data.orderDetails.fulfillment === "unavailable"
             ? "downloads are unavailable for this order. Check your order status or contact us for help."
-            : "Order delivery details are not available yet. Refresh this page or look up your order for help."}</p>
+            : updating
+              ? "Order delivery details are not available yet. This page updates by itself when they are ready."
+              : "Order delivery details are not available yet. Refresh this page or look up your order for help."}</p>
           {#if data.orderDetails.fulfillment === "pending"}
             <a href="/checkout/success?session_id={encodeURIComponent(data.orderDetails.sessionId)}" data-sveltekit-reload class="lookup-link">refresh order details</a>
           {/if}
@@ -228,6 +262,7 @@ let { data, form }: { data: PageData; form?: { verifyError?: string } } = $props
   @layer components {
     .confirmation-page { max-width: 42rem; margin-inline: auto; padding-inline: 1.5rem; padding-block: 2rem; }
     .confirmation-header { text-align: center; margin-bottom: 2rem; }
+    .visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border-width: 0; }
     .success-mark { width: 5rem; height: 5rem; border-radius: 9999px; background-color: color-mix(in oklab, oklch(72.3% 0.219 149.579) 20%, transparent); display: flex; align-items: center; justify-content: center; margin-inline: auto; margin-bottom: 1.5rem; }
     .success-icon { width: 2.5rem; height: 2.5rem; color: oklch(72.3% 0.219 149.579); }
     .page-title { font-size: var(--text-3xl); }
