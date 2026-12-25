@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
 	retrieveSession: vi.fn(),
+	order: vi.fn(),
 }));
 
 vi.mock("$lib/server/stripeClient", () => ({
@@ -9,6 +10,8 @@ vi.mock("$lib/server/stripeClient", () => ({
 		checkout: { sessions: { retrieve: mocks.retrieveSession } },
 	}),
 }));
+
+vi.mock("$lib/server/convexClient", () => ({ getConvex: () => ({ query: mocks.order }) }));
 
 import { actions, load } from "../+page.server";
 
@@ -159,5 +162,29 @@ describe("checkout success session verification", () => {
 
 		expect(mocks.retrieveSession).not.toHaveBeenCalled();
 		expect(cookieJar.set).not.toHaveBeenCalled();
+	});
+
+	it.each([
+		["payment details", { orderDetails: null, error: "Could not load order details" }],
+		["order", { orderDetails: { paymentStatus: "paid", fulfillment: "pending" } }],
+	])("still thanks the buyer when the %s read stalls", async (stalled, page) => {
+		vi.useFakeTimers();
+		try {
+			const never = () => new Promise(() => {});
+			mocks.order.mockImplementation(never);
+			if (stalled === "payment details") mocks.retrieveSession.mockImplementation(never);
+			const cookieJar = cookies({ ar_checkout_sid: "cs_test_123" });
+
+			const result = load({
+				url: new URL("https://angelsrest.test/checkout/success?session_id=cs_test_123"),
+				cookies: cookieJar,
+			} as never);
+			await vi.advanceTimersByTimeAsync(10_000);
+
+			await expect(result).resolves.toMatchObject(page);
+			expect(cookieJar.delete).not.toHaveBeenCalled();
+		} finally {
+			vi.useRealTimers();
+		}
 	});
 });

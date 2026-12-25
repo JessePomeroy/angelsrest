@@ -131,4 +131,27 @@ describe("order lookup API", () => {
 		expect(response.status).toBe(503);
 		expect(mocks.convexQuery).not.toHaveBeenCalled();
 	});
+
+	it("answers with a retryable 503 when the lookup stalls", async () => {
+		vi.useFakeTimers();
+		try {
+			mocks.convexQuery.mockImplementation(() => new Promise(() => {}));
+			const pending = POST(
+				postRequest({
+					email: "buyer@example.com",
+					orderNumber: "ORD-001",
+					"cf-turnstile-response": "challenge-token",
+				}) as never,
+			);
+			await vi.advanceTimersByTimeAsync(10_000);
+
+			const response = await pending;
+			expect(response.status).toBe(503);
+			await expect(response.json()).resolves.toEqual({
+				error: "Order lookup is temporarily unavailable",
+			});
+		} finally {
+			vi.useRealTimers();
+		}
+	});
 });

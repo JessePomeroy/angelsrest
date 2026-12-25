@@ -760,6 +760,12 @@ let favoriteCount = $derived(
 		box-shadow: inset 0 0 0 3px rgba(0, 0, 0, 0.35);
 	}
 
+	/* Touch screens have no hover to reveal these buttons. */
+	@media (hover: none) {
+		.fav-btn,
+		.select-photo { opacity: 1; }
+	}
+
 	.image-list {
 		display: flex;
 		flex-direction: column;
