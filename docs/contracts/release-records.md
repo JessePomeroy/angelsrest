@@ -40,8 +40,9 @@ credentials, customer records and raw logs do not belong in it.
 
 ## The hub CI build record
 
-After the existing checks pass, `.github/workflows/ci.yml` runs
-`node scripts/release-record.mjs build`. It writes only
+The checks run as parallel jobs in `.github/workflows/ci.yml`. After all of them
+pass, its final `ci` job checks out the same revision, receives the client assets
+that the build job tested, and runs `node scripts/release-record.mjs build`. It writes only
 `.output/release-record/build.json`, exclusively, and uploads that exact file.
 The artifact name includes repository ID, actual checkout SHA, run ID and attempt.
 Upload overwrite is disabled. The upload receipt separately identifies the
@@ -56,7 +57,8 @@ One revision must not be relabeled as the other.
 
 The named checks are dependency installation, Worker checkout/installation, lint,
 types, tests, retired checkout-route absence, build/budgets, component browser
-tests and public E2E. Their actual step outcomes enter the record. Missing,
+tests and public E2E. Their actual step outcomes enter the record;
+for the sharded component browser tests that is the combined result of every shard. Missing,
 skipped, canceled and failed checks cannot establish an eligible build. A workflow
 that fails before record generation has no successful build record.
 
