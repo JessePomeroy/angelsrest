@@ -16,7 +16,7 @@ async function observeCartDroplet(page: Page) {
 	});
 }
 
-test("cart droplet arrives before the cart opens, and motion changes preserve access", async ({ page, isMobile }) => {
+test("cart droplet arrives before the cart opens, and motion changes preserve access", { tag: "@phone-chrome" }, async ({ page, isMobile }) => {
 	test.skip(!isMobile);
 	test.setTimeout(60_000);
 	await page.emulateMedia({ reducedMotion: "no-preference" });
@@ -43,7 +43,7 @@ test("reduced motion adds without a droplet or delay", async ({ page }) => {
 	await expect(page.locator(".cart-droplet")).toHaveCount(0);
 });
 
-test("resting over a marked photo briefly reveals the lens, and opening clears it", async ({ page, isMobile }) => {
+test("resting over a marked photo briefly reveals the lens, and opening clears it", { tag: "@phone-chrome" }, async ({ page, isMobile }) => {
 	test.skip(!isMobile);
 	test.setTimeout(60_000);
 	await page.emulateMedia({ reducedMotion: "no-preference" });
@@ -58,7 +58,7 @@ test("resting over a marked photo briefly reveals the lens, and opening clears i
 	await expect(page.locator(".photo-lens")).not.toHaveClass(/visible/);
 });
 
-test("the real print-set add button delivers to the sphere before opening its cart", async ({ page, isMobile }) => {
+test("the real print-set add button delivers to the sphere before opening its cart", { tag: "@phone-chrome" }, async ({ page, isMobile }) => {
 	test.skip(!isMobile);
 	test.setTimeout(60_000);
 	await page.emulateMedia({ reducedMotion: "no-preference" });

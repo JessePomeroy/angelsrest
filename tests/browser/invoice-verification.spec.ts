@@ -7,7 +7,7 @@ test.beforeEach(async ({ page }) => {
   });
 });
 
-test("published admin edits preserve received money and agree with the customer portal", async ({ page }, testInfo) => {
+test("published admin edits preserve received money and agree with the customer portal", { tag: "@phone-chrome" }, async ({ page }, testInfo) => {
   const errors: string[] = [];
   page.on("pageerror", error => errors.push(error.message));
   await page.goto("/?fixture=invoice-verification");
@@ -41,7 +41,7 @@ test("published admin edits preserve received money and agree with the customer 
   expect(errors).toEqual([]);
 });
 
-test("admin and portal expose overpayment and prevent further portal collection", async ({ page }, testInfo) => {
+test("admin and portal expose overpayment and prevent further portal collection", { tag: "@phone-chrome" }, async ({ page }, testInfo) => {
   const errors: string[] = [];
   page.on("pageerror", error => errors.push(error.message));
   await page.goto("/?fixture=invoice-verification&kind=overpaid");

@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-test("public chrome preserves responsive spacing, skip link and cart access", async ({ page, isMobile }) => {
+test("public chrome preserves responsive spacing, skip link and cart access", { tag: "@phone-chrome" }, async ({ page, isMobile }) => {
 	await page.emulateMedia({ reducedMotion: "reduce" });
 	await page.goto("/?fixture=chrome&populated=true");
 	const main = page.locator("#main-content");
