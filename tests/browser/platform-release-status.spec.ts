@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-test("shows the observed release, scoped checks, compatibility gap and next action", async ({
+test("shows the observed release, scoped checks, compatibility gap and next action", { tag: "@desktop-only" }, async ({
 	page,
 }) => {
 	await page.goto("/?fixture=platform-release-status");
@@ -17,7 +17,7 @@ test("shows the observed release, scoped checks, compatibility gap and next acti
 	await expect(panel.getByText("dpl_syntheticCedar", { exact: true })).toBeVisible();
 });
 
-test("a website change hides the previous website's evidence while its response is stale", async ({
+test("a website change hides the previous website's evidence while its response is stale", { tag: "@desktop-only" }, async ({
 	page,
 }) => {
 	await page.goto("/?fixture=platform-release-status&state=stale");
@@ -29,7 +29,7 @@ test("a website change hides the previous website's evidence while its response 
 	await expect(page.getByRole("heading", { name: "No release evidence recorded" })).toBeVisible();
 });
 
-test("missing observations stay unknown and never show passing release status", async ({
+test("missing observations stay unknown and never show passing release status", { tag: "@desktop-only" }, async ({
 	page,
 }) => {
 	await page.goto("/?fixture=platform-release-status&state=unknown");
@@ -40,7 +40,7 @@ test("missing observations stay unknown and never show passing release status", 
 	await expect(page.getByText("Required checks passed", { exact: true })).toHaveCount(0);
 });
 
-test("failed upgrades show the earlier recovery reference and a concrete next action", async ({
+test("failed upgrades show the earlier recovery reference and a concrete next action", { tag: "@desktop-only" }, async ({
 	page,
 }) => {
 	await page.goto("/?fixture=platform-release-status&state=failed");
@@ -53,7 +53,7 @@ test("failed upgrades show the earlier recovery reference and a concrete next ac
 	await expect(page.getByRole("link", { name: "ffffffffffff", exact: true })).toBeVisible();
 });
 
-test("empty, loading and unavailable states explain the next step without showing stale success", async ({
+test("empty, loading and unavailable states explain the next step without showing stale success", { tag: "@desktop-only" }, async ({
 	page,
 }) => {
 	for (const state of ["empty", "loading", "error"]) {

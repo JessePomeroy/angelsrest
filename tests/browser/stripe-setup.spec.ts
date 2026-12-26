@@ -41,7 +41,7 @@ test("a returned pending account distinguishes payments from payouts", async ({ 
 	await expect(page.getByRole("button", { name: "Sign out", exact: true })).toBeEnabled();
 });
 
-test("ready accounts use their full dashboard and keep store activation separate", async ({ page }) => {
+test("ready accounts use their full dashboard and keep store activation separate", { tag: "@desktop-only" }, async ({ page }) => {
 	await page.goto("/?fixture=stripe-setup&phase=ready&returned=1");
 	await expect(page.getByRole("heading", { name: "Your Stripe account is ready" })).toBeVisible();
 	await expect(page.getByRole("link", { name: "Open Stripe dashboard" })).toHaveAttribute("href", "https://dashboard.stripe.com/");
@@ -51,7 +51,7 @@ test("ready accounts use their full dashboard and keep store activation separate
 });
 
 for (const phase of ["disabled", "unauthorized", "unavailable", "restricted", "setup_required", "expired", "checking", "disconnected", "connection_unavailable"]) {
-	test(`${phase} state stays readable at the current viewport`, async ({ page }) => {
+	test(`${phase} state stays readable at the current viewport`, { tag: "@phone-chrome" }, async ({ page }) => {
 		const errors: string[] = [];
 		page.on("pageerror", error => errors.push(error.message));
 		await page.goto(`/?fixture=stripe-setup&phase=${phase}`);
@@ -64,7 +64,7 @@ for (const phase of ["disabled", "unauthorized", "unavailable", "restricted", "s
 }
 
 
-test("disconnected accounts keep dashboard access without a reconnect action", async ({ page }) => {
+test("disconnected accounts keep dashboard access without a reconnect action", { tag: "@desktop-only" }, async ({ page }) => {
 	await page.goto("/?fixture=stripe-setup&phase=disconnected");
 	await expect(page.getByRole("heading", { name: "Your Stripe connection has been disconnected" })).toBeVisible();
 	await expect(page.getByRole("link", { name: "Open Stripe dashboard" })).toHaveAttribute("href", "https://dashboard.stripe.com/");

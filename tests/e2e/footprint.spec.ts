@@ -3,7 +3,8 @@ import { publicAssets } from "../../src/lib/config/publicAssets";
 
 test("public HTML cache is applied through the server hook, not to query or private responses", async ({
 	request,
-}) => {
+}, testInfo) => {
+	test.skip(testInfo.project.name !== "chromium", "Response headers do not depend on the browser");
 	for (const path of ["/", "/gallery", "/blog"]) {
 		const response = await request.get(path);
 		expect(response.status()).toBe(200);

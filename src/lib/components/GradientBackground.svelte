@@ -7,15 +7,27 @@
 
   Performance: no blur filters, no SVG filters. Soft edges come from
   wide gradient stops. Positioning via translate3d (compositor-only).
-  rAF loop stops when cursor is idle.
+  rAF loop stops when cursor is idle. The drift advances in steps too small to
+  see, instead of recompositing the whole screen on every display frame.
 -->
 
 <script lang="ts">
 import { onMount } from "svelte";
 
+const DRIFT_STEPS_PER_SECOND = 15;
+
+let container: HTMLDivElement;
 let orbPrimary = $state<HTMLDivElement>();
 let orbSecondary = $state<HTMLDivElement>();
 let hasMouse = $state(false);
+
+// The keyframes keep their own easing; this only quantizes overall progress.
+function stepDrift() {
+	for (const { effect } of container.getAnimations({ subtree: true })) {
+		const seconds = Number(effect?.getTiming().duration) / 1000;
+		if (seconds > 0) effect?.updateTiming({ easing: `steps(${seconds * DRIFT_STEPS_PER_SECOND})` });
+	}
+}
 
 onMount(() => {
 	let mouseX = 0.3;
@@ -68,6 +80,8 @@ onMount(() => {
 		cancelAnimationFrame(animFrame);
 		idle = true;
 	}
+	// Server-rendered orbs drift before this mounts; later starts report themselves.
+	stepDrift();
 	motion.addEventListener("change", syncMotion);
 	return () => {
 		disposed = true;
@@ -79,7 +93,9 @@ onMount(() => {
 </script>
 
 <div
+	bind:this={container}
 	class="gradient-background"
+	onanimationstart={stepDrift}
 	aria-hidden="true"
 >
 	{#if hasMouse}

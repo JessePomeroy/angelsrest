@@ -90,7 +90,12 @@ export function useConvexClient() {
 }
 
 // Auth presentation only: never create a WebSocket or mint a token.
-export function setupConvex() {}
+export function setupConvex() {
+	return {
+		connectionState: () => ({ hasEverConnected: true }),
+		subscribeToConnectionState: () => () => {},
+	};
+}
 export function setupAuth() {}
 export async function closeConvex() {}
 export function useAuth() {
