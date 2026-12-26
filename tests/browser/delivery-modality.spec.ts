@@ -13,7 +13,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 for (const dismissal of ["Escape", "close button", "backdrop"] as const) {
-	test(`delivery lightbox ${dismissal} locks background scrolling and restores its opener`, async ({ page, browserName, isMobile }) => {
+	test(`delivery lightbox ${dismissal} locks background scrolling and restores its opener`, { tag: "@phone-chrome" }, async ({ page, browserName, isMobile }) => {
 		await page.goto("/?fixture=delivery-downloads&count=60");
 		await page.evaluate(() => { document.body.style.overflow = "auto"; });
 		const opener = page.getByRole("button", { name: "View item 12 of 60", exact: true });

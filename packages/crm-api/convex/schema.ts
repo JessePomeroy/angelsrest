@@ -2080,7 +2080,8 @@ export default defineSchema({
 		lastIncomingId: v.optional(v.id("gmailMessages")), lastIncomingAt: v.optional(v.number()),
 	}).index("by_siteUrl", ["siteUrl"]).index("by_inquiryId", ["inquiryId"]).index("by_clientId", ["clientId"])
 		.index("by_mailboxId_and_threadId", ["mailboxId", "threadId"]).index("by_mailboxId", ["mailboxId"])
-		.index("by_siteUrl_and_workflowState_and_followUpAt", ["siteUrl", "workflowState", "followUpAt"]),
+		.index("by_siteUrl_and_workflowState_and_followUpAt", ["siteUrl", "workflowState", "followUpAt"])
+		.index("by_deletingAt", ["deletingAt"]),
 	gmailMessages: defineTable({
 		siteUrl: v.string(), mailboxId: v.id("gmailMailboxes"), conversationId: v.id("gmailConversations"), providerId: v.string(),
 		rfcId: v.string(), from: v.string(), to: v.array(v.string()), subject: v.string(), text: v.string(), sent: v.boolean(), date: v.number(),

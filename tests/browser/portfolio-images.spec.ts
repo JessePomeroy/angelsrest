@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-test("portfolio grid and lightbox select responsive sources with intrinsic dimensions", async ({ page }) => {
+test("portfolio grid and lightbox select responsive sources with intrinsic dimensions", { tag: "@phone-chrome" }, async ({ page }) => {
 	await page.route("**/portfolio-candidates/*.svg", async (route) => {
 		const width = Number(/-(\d+)\.svg/.exec(route.request().url())?.[1]);
 		await route.fulfill({ contentType: "image/svg+xml", body: `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${Math.round(width * 4 / 3)}"><rect width="100%" height="100%" fill="#789abc"/></svg>` });
@@ -26,7 +26,7 @@ test("portfolio grid and lightbox select responsive sources with intrinsic dimen
 	await expect(lightbox).toHaveAttribute("src", "/portfolio-candidates/2-2048.svg");
 });
 
-test("portfolio collections reserve the preview aspect ratio", async ({ page }) => {
+test("portfolio collections reserve the preview aspect ratio", { tag: "@phone-chrome" }, async ({ page }) => {
 	await page.goto("/?fixture=content&kind=portfolio-index");
 	const first = page.locator(".gallery-entry img").first();
 	await expect(first).toHaveAttribute("width", "600");
