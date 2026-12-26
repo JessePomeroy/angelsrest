@@ -30,7 +30,17 @@ import {
 	type Spring,
 	type Point,
 } from "./jelly-nav/motion";
+import { startCanvasWorker } from "./canvasWorker";
+import {
+	advanceDrift,
+	ICON_SIZE,
+	ICON_STROKE,
+	iconOutlines,
+	type IconDrift,
+	type IconScene,
+} from "./jelly-nav/iconDrift";
 import { createInnerIcons, stepInnerIcons } from "./jelly-nav/innerIcons";
+import type { RestingMessage, RestingReport } from "./jelly-nav/iconDrift.worker";
 import type { WaterSurface } from "./jelly-nav/surface";
 
 let { bottomInset = 0 }: { bottomInset?: number } = $props();
@@ -54,6 +64,12 @@ const links = [
 
 let trigger: HTMLButtonElement;
 let canvas: HTMLCanvasElement;
+// A worker draws the icons here once nothing else moves, so an untouched sphere
+// needs no page frames. Animating them with CSS would not do: while a lazy image
+// is pending, Chromium runs a page frame for every animated transform.
+let iconCanvas: HTMLCanvasElement;
+let iconCanvasSide = $state(2 * DOCK_RADIUS);
+let resting = $state(false);
 let lensCanvas: HTMLCanvasElement;
 let lensVisible = $state(false);
 let wake = $state.raw<{ x: number; y: number; age: number; id: number }[]>([]);
@@ -77,6 +93,10 @@ let frame = $state.raw({
 });
 const frostRadius = $derived(DOCK_RADIUS - frame.open * 11);
 let innerIcons = $state.raw(createInnerIcons(links.length).map(({ x, y }) => ({ x, y })));
+const iconScale = $derived({
+	x: clamp((Math.min(frame.center.x, viewport.width - frame.center.x) - 8) / 30, 0.5, 1),
+	y: clamp((Math.min(frame.center.y, viewport.height - frame.center.y) - 8) / 30, 0.5, 1),
+});
 let announcement = $state("");
 let requestFrame = () => {};
 let prepareSurface = () => {};
@@ -191,6 +211,12 @@ function keyboardMove(event: KeyboardEvent) {
 
 afterNavigate(() => close());
 
+// The cart covers the lens; closing it starts the resting cycle again.
+$effect(() => {
+	cartUI.isOpen;
+	untrack(() => requestFrame());
+});
+
 onMount(() => {
 	const media = window.matchMedia("(prefers-reduced-motion: reduce)");
 	reducedMotion = media.matches;
@@ -242,7 +268,8 @@ onMount(() => {
 	const center = createSpring(dock);
 	const openness = createSpring({ x: 0, y: 0 });
 	const flow = createSpring({ x: 0, y: 0 });
-	const floatingIcons = createInnerIcons(links.length);
+	let floatingIcons = createInnerIcons(links.length);
+	const showIcons = () => { innerIcons = floatingIcons.map(({ x, y }) => ({ x, y })); };
 	let lastIconVelocity = { x: 0, y: 0 };
 	const compression = createSpring({ x: 0, y: 0 });
 	const drops = links.map((_, i) => {
@@ -286,9 +313,103 @@ onMount(() => {
 	});
 	themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ["class", "data-time-period"] });
 
+	// Nothing moves any more but the ripples, and the icons that the worker draws.
+	let atRest = false;
+	let rippleTimer: ReturnType<typeof setTimeout> | undefined;
+	let water: Parameters<WaterSurface["draw"]>[0];
+	let drift: IconDrift | null = null;
+	let iconWorker: Worker | null = null;
+	let iconWorkerFailed = false;
+	let lastRest = 0;
+	let requestedRest = 0;
+	function postIcons(message: RestingMessage) { iconWorker?.postMessage(message); }
+	function stopFrames() {
+		cancelAnimationFrame(animation);
+		clearTimeout(rippleTimer);
+		animation = 0;
+	}
+	function leaveRest() {
+		if (requestedRest) postIcons({ icons: null });
+		requestedRest = 0;
+		if (!atRest) return;
+		atRest = false;
+		stopFrames();
+	}
+	// Carry on from the icon positions the worker is showing.
+	function resumeIcons() {
+		if (!drift) return;
+		advanceDrift(drift, performance.now());
+		floatingIcons = drift.icons;
+		drift = null;
+		showIcons();
+	}
+	function iconScene(): IconScene | null {
+		const outlines = iconOutlines(trigger.querySelectorAll(".floating-icon svg"));
+		if (!outlines) return null;
+		const pixelRatio = window.devicePixelRatio * (visualViewport?.scale ?? 1);
+		const size = Math.ceil(2 * DOCK_RADIUS * pixelRatio);
+		iconCanvasSide = size / pixelRatio;
+		return {
+			drift: { icons: floatingIcons, start: lastTime, step: 0 },
+			outlines,
+			color: getComputedStyle(trigger).color,
+			spread: iconScale,
+			inset: DOCK_RADIUS - ICON_SIZE / 2,
+			size,
+			pixelRatio,
+		};
+	}
+	function startIconWorker() {
+		iconWorker = startCanvasWorker(
+			iconCanvas,
+			() => new Worker(new URL("./jelly-nav/iconDrift.worker.ts", import.meta.url), { type: "module" }),
+			() => {
+				iconWorker = null;
+				iconWorkerFailed = true;
+				requestFrame();
+			},
+		);
+		iconWorkerFailed = !iconWorker;
+		if (iconWorker) iconWorker.onmessage = ({ data }: MessageEvent<RestingReport>) => {
+			if (data.id !== requestedRest) return;
+			drift = data.drift;
+			resting = true;
+			atRest = true;
+		};
+	}
+	function rest() {
+		if (expanded) {
+			// The open menu shows no drifting icons.
+			atRest = true;
+			return;
+		}
+		// The page keeps drawing them until the worker does, or for good without one.
+		if (requestedRest || iconWorkerFailed) return;
+		const icons = iconScene();
+		if (icons && !iconWorker) startIconWorker();
+		if (!icons || !iconWorker) {
+			iconWorkerFailed = true;
+			return;
+		}
+		requestedRest = ++lastRest;
+		postIcons({ icons: { ...icons, id: requestedRest, timeOrigin: performance.timeOrigin } });
+	}
+	function ripple(time: number) {
+		if (!rendered || !surface) return;
+		rendered = surface.draw({ ...water, time: time / 1000 });
+		// 25ms is every second frame of a 60Hz display: the idle branch's 30fps draw budget.
+		rippleTimer = setTimeout(() => { animation = requestAnimationFrame(animate); }, 25);
+	}
+
 	function animate(time: number) {
 		animation = 0;
 		if (disposed || document.hidden) return;
+		if (atRest) {
+			ripple(time);
+			return;
+		}
+		resumeIcons();
+		resting = false;
 		const moving = time < activeUntil || dragging || flying
 			|| Math.hypot(center.vx, center.vy) > 1 || Math.abs(openness.vx) > 0.001
 			|| Math.hypot(flow.x, flow.y) > 1 || delivery !== null || absorption > 0 || wake.length > 0;
@@ -318,7 +439,7 @@ onMount(() => {
 			stepInnerIcons(floatingIcons, dt, time / 1000, {
 				x: center.vx - lastIconVelocity.x, y: center.vy - lastIconVelocity.y,
 			});
-			innerIcons = floatingIcons.map(({ x, y }) => ({ x, y }));
+			showIcons();
 		}
 		lastIconVelocity = { x: center.vx, y: center.vy };
 		if (reducedMotion) settleSpring(openness, { x: expanded ? 1 : 0, y: 0 });
@@ -368,7 +489,7 @@ onMount(() => {
 			stepSpring(flow, { x: clamp(center.vx, -700, 700), y: clamp(center.vy, -700, 700) }, dt, 65, 12);
 			stepSpring(compression, pressure, dt, 240, 20);
 		}
-		rendered = surface?.draw({
+		water = {
 			...frame,
 			velocity: { x: flow.x, y: flow.y },
 			compression: { x: compression.x, y: compression.y },
@@ -378,11 +499,13 @@ onMount(() => {
 			agitation: reducedMotion ? 0 : Math.min(1, Math.hypot(center.vx, center.vy) / 500 + Math.abs(openness.vx) * 0.3 + absorption * 0.65 + (dragging ? 0.25 : 0)),
 			dark,
 			warmth,
-		}) ?? false;
+		};
+		rendered = surface?.draw(water) ?? false;
 		if (!moving) scheduleLens();
 		// Ambient motion stays alive within the idle branch's 30fps draw budget.
 		if (!reducedMotion) {
 			animation = requestAnimationFrame(animate);
+			if (!moving) rest();
 		}
 	}
 
@@ -397,12 +520,13 @@ onMount(() => {
 			if (!disposed && !document.hidden && !expanded && !cartUI.isOpen) {
 				lensVisible = drawPhotoLens(lensCanvas, { x: center.x + viewport.left, y: center.y + viewport.top });
 			}
-			lensTimer = setTimeout(() => { lensVisible = false; lensTimer = undefined; }, 2800);
+			lensTimer = setTimeout(() => { lensVisible = false; lensTimer = undefined; scheduleLens(); }, 2800);
 		}, 1200);
 	}
 
 	requestFrame = () => {
 		stopLens();
+		leaveRest();
 		activeUntil = performance.now() + 1800;
 		if (!animation && !document.hidden) {
 			lastTime = 0;
@@ -416,8 +540,9 @@ onMount(() => {
 			flight = null;
 			flying = false;
 			savePosition();
-			cancelAnimationFrame(animation);
-			animation = 0;
+			leaveRest();
+			stopFrames();
+			resumeIcons();
 		} else requestFrame();
 	}
 	function scrollDetails() { stopLens(); scheduleLens(); }
@@ -443,7 +568,8 @@ onMount(() => {
 		window.removeEventListener("scroll", scrollDetails, true);
 		trigger.removeEventListener("touchstart", preventNativeTouch);
 		trigger.removeEventListener("touchmove", preventNativeTouch);
-		cancelAnimationFrame(animation);
+		stopFrames();
+		iconWorker?.terminate();
 		requestFrame = () => {};
 		prepareSurface = () => {};
 		window.removeEventListener("resize", measure);
@@ -461,7 +587,7 @@ onMount(() => {
 	if (event.key === "Escape" && (expanded || dragging || flying)) { finishPointer(true); flight = null; flying = false; close(true); }
 }} />
 
-<div class="jelly-nav" class:expanded class:dragging class:flying class:rendered class:mounted
+<div class="jelly-nav" class:expanded class:dragging class:flying class:rendered class:resting class:mounted
 	style:left={`${viewport.left}px`} style:top={`${viewport.top}px`}>
 	{#if expanded}
 		<button class="dismiss" type="button" tabindex="-1" aria-label="Close navigation"
@@ -514,14 +640,16 @@ onMount(() => {
 			onlostpointercapture={(event) => { if (pointer?.id === event.pointerId) finishPointer(true); }}
 			oncontextmenu={(event) => event.preventDefault()}
 			onkeydown={keyboardMove} onclick={activate}>
+			<canvas bind:this={iconCanvas} class="resting-icons" aria-hidden="true"
+				style:width={`${iconCanvasSide}px`} style:height={`${iconCanvasSide}px`}></canvas>
 			{#if expanded}
 				<XIcon size={16} strokeWidth={1.25} />
 			{:else}
 				<span class="inner-links" aria-hidden="true">
 					{#each links as link, i (link.label)}
 						{@const Icon = link.icon}
-						<span class="floating-icon" style:transform={`translate(${innerIcons[i].x * Math.min(1, Math.max(0.5, (Math.min(frame.center.x, viewport.width - frame.center.x) - 8) / 30))}px, ${innerIcons[i].y * Math.min(1, Math.max(0.5, (Math.min(frame.center.y, viewport.height - frame.center.y) - 8) / 30))}px)`}>
-							<Icon size={10} strokeWidth={1.3} />
+						<span class="floating-icon" style:transform={`translate(${innerIcons[i].x * iconScale.x}px, ${innerIcons[i].y * iconScale.y}px)`}>
+							<Icon size={ICON_SIZE} strokeWidth={ICON_STROKE} />
 						</span>
 					{/each}
 				</span>
@@ -593,6 +721,11 @@ onMount(() => {
 	.dragging .sphere { cursor: grabbing; }
 	.sphere :global(*) { pointer-events: none; user-select: none; -webkit-user-select: none; }
 	.inner-links { position: absolute; inset: 0; opacity: .9; }
+	/* Chromium snaps an upright worker canvas to whole device pixels. An invisible
+	   turn keeps the strokes as soft, and exactly where, the page draws them. */
+	.resting-icons { position: absolute; left: 0; top: 0; opacity: 0; transform: rotate(.02deg); }
+	.resting:not(.expanded) .resting-icons { opacity: .9; }
+	.resting .inner-links { opacity: 0; }
 	.floating-icon { position: absolute; left: 35px; top: 35px; width: 10px; height: 10px; }
 	.satellite { position: absolute; left: 0; top: 0; width: 52px; height: 52px; }
 	.destination { position: relative; width: 52px; height: 52px; }
