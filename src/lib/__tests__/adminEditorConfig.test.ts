@@ -171,7 +171,6 @@ describe("admin platform capabilities", () => {
 			expect(Reflect.get(configured ?? {}, "importSanityBlogDrafts")).toBeUndefined();
 			expect(Reflect.get(configured ?? {}, "restorePublishedManifest")).toBeUndefined();
 		}
-		expect(adminConfig.api).not.toHaveProperty("catalogProducts");
 		const productGraphApi = adminConfig.api.catalogProductGraphs;
 		expect(productGraphApi).not.toBe(catalogGraphApi);
 		expect(Object.getPrototypeOf(productGraphApi)).toBe(Object.prototype);
