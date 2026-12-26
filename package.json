@@ -36,7 +36,7 @@
 		"lint:anti-slop": "oxlint ."
 	},
 	"devDependencies": {
-		"@biomejs/biome": "^2.4.13",
+		"@biomejs/biome": "^2.6.12",
 		"@changesets/cli": "^3.0.2",
 		"@edge-runtime/vm": "^5.0.0",
 		"@oxlint/plugins": "1.86.0",
