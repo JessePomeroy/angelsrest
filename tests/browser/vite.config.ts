@@ -9,8 +9,6 @@ export default defineConfig({
 	// Keep real component styles while avoiding dev virtual-CSS cache misses for packed packages.
 	plugins: [svelte({ configFile: false, compilerOptions: { css: "injected" } })],
 	optimizeDeps: {
-		// Lazy liquid-navigation activation must not reload the fixture mid-interaction.
-		include: ["three"],
 		exclude: ["@jessepomeroy/admin", "@jessepomeroy/admin/theme"],
 	},
 	resolve: {
@@ -22,6 +20,7 @@ export default defineConfig({
 			"@vercel/analytics/sveltekit": path("./fixtures/analytics.ts"),
 			"$app/stores": path("./fixtures/stores.ts"),
 			"$app/environment": path("./fixtures/environment.ts"),
+			"$app/forms": path("./fixtures/forms.ts"),
 			"$app/state": path("./fixtures/state.svelte.ts"),
 			"$app/navigation": path("./fixtures/navigation.ts"),
 			"$env/static/public": path("./fixtures/environment.ts"),
@@ -29,5 +28,11 @@ export default defineConfig({
 			"$convex/api": path("./fixtures/convex.ts"),
 		},
 	},
-	server: { host: "127.0.0.1", port: 5196, strictPort: true, fs: { allow: [path("../..")] } },
+	build: {
+		outDir: path("../../node_modules/.cache/browser-fixtures"),
+		emptyOutDir: true,
+		minify: false,
+		reportCompressedSize: false,
+	},
+	preview: { host: "127.0.0.1", port: 5196, strictPort: true },
 });

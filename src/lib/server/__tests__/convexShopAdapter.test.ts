@@ -9,10 +9,8 @@ import {
 	adaptConvexProduct,
 	ConvexShopProjectionError,
 } from "$lib/server/convexShopAdapter";
-import {
-	createConvexShop,
-	readConvexShopRuntimeSentinel,
-} from "$lib/server/current/convexShop.server";
+import { createConvexShop } from "$lib/server/current/convexShop.server";
+import { cartThumbnail } from "$lib/shop/cartThumbnail";
 
 const derivatives = {
 	thumb: { contentType: "image/webp", width: 320, height: 213 },
@@ -231,6 +229,17 @@ describe("Convex Shop page-shape adapter", () => {
 		const slugs = adaptConvexIndex(catalog.reverse()).products.map(({ slug }) => slug);
 
 		expect(slugs).toEqual(orderedProducts.map(({ slug }) => slug));
+	});
+
+	it("hands the cart image addresses it can shrink", () => {
+		const print = adaptConvexProduct(projection("print"));
+		const set = adaptConvexPrintSet(projection("print_set"));
+		if (!print || !set) throw new Error("Expected a print and a set");
+		const printImage = first(print.product.images);
+		expect(cartThumbnail(printImage.original)?.src).toBe(printImage.thumbnail);
+		expect(cartThumbnail(set.printSet.previewImage)?.src).toBe(
+			set.printSet.previewImage.replace("card.webp", "thumb.webp"),
+		);
 	});
 
 	it("maps print, all fixed kinds, and print-set details without IDs or private facts", () => {
@@ -517,19 +526,6 @@ describe("Convex Shop page-shape adapter", () => {
 });
 
 describe("Convex-only Shop runtime", () => {
-	it("reports health from the same dynamic Convex index projection", async () => {
-		const catalogReader = reader([projection("tapestry"), projection("print_set")]);
-		await expect(
-			readConvexShopRuntimeSentinel({ createReader: () => catalogReader as never }),
-		).resolves.toEqual({
-			outcome: "healthy",
-			publishedProductCount: 2,
-			productIndexCount: 1,
-			printSetIndexCount: 1,
-			collectionIndexCount: 0,
-		});
-	});
-
 	it("loads the dynamic Convex index with no collection dependency", async () => {
 		const catalogReader = reader([projection("tapestry"), projection("print_set")]);
 		const shop = createConvexShop({ createReader: () => catalogReader as never });
@@ -627,7 +623,7 @@ describe("Convex-only Shop runtime", () => {
 		});
 	});
 
-	it("bounds never-settling index, detail, and authoritative sentinel reads", async () => {
+	it("bounds never-settling index and detail reads", async () => {
 		const indexController = new AbortController();
 		const indexTimeout = vi.fn(() => indexController.signal);
 		const indexReader = reader();
@@ -661,20 +657,5 @@ describe("Convex-only Shop runtime", () => {
 		detailController.abort(new Error("private detail timeout"));
 		await detailFailure;
 		expect(detailTimeout).toHaveBeenCalledWith(19);
-
-		const sentinelController = new AbortController();
-		const sentinelTimeout = vi.fn(() => sentinelController.signal);
-		const sentinelReader = reader();
-		sentinelReader.listPublished.mockImplementation(() => new Promise<never>(() => {}));
-		const sentinelFailure = expect(
-			readConvexShopRuntimeSentinel({
-				createReader: () => sentinelReader as never,
-				deadlineMs: 23,
-				createTimeoutSignal: sentinelTimeout,
-			}),
-		).rejects.toBeInstanceOf(Error);
-		sentinelController.abort(new Error("private sentinel timeout"));
-		await sentinelFailure;
-		expect(sentinelTimeout).toHaveBeenCalledWith(23);
 	});
 });

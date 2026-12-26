@@ -23,6 +23,7 @@ import { fly } from "svelte/transition";
 import { goto } from "$app/navigation";
 import { cart } from "$lib/shop/cart.svelte";
 import { createCartCheckoutState } from "$lib/shop/cartCheckoutState.svelte";
+import { endsDoubleTap } from "$lib/shop/cartFeedback";
 import { cartUI } from "$lib/shop/cartUI.svelte";
 import { formatCents } from "$lib/utils/format";
 import { trapFocus } from "$lib/utils/focusTrap";
@@ -74,6 +75,11 @@ function viewFullCart() {
     oncancel={(event) => {
       event.preventDefault();
       close();
+    }}
+    onclickcapture={(event) => {
+      if (!endsDoubleTap(event)) return;
+      event.preventDefault();
+      event.stopPropagation();
     }}
     onclick={(event) => {
       if (event.target === event.currentTarget) close();

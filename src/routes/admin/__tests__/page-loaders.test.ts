@@ -1,6 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { load as loadDashboard } from "../+page.server";
-import { load as loadInquiries } from "../inquiries/+page.server";
 
 const { mockGetToken, mockCreateAuthenticatedClient, mockQuery } = vi.hoisted(() => ({
 	mockGetToken: vi.fn(),
@@ -64,10 +63,5 @@ describe("authenticated admin page loaders", () => {
 		expect(mockQuery).toHaveBeenCalledWith("inquiries.countNew", {
 			siteUrl: "angelsrest.online",
 		});
-	});
-
-	it("leaves inquiry reads to the authenticated paginated browser query", async () => {
-		await expect(loadInquiries(eventWithStatus("authorized") as never)).resolves.toBeUndefined();
-		expect(mockCreateAuthenticatedClient).not.toHaveBeenCalled();
 	});
 });

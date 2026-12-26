@@ -7,7 +7,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { type ActionCtx, action, internalAction } from "./_generated/server";
 import { recordArgs } from "./gmailConversations";
 import { connectionError, safeConnectionError } from "./helpers/gmail/connection";
-import { decimalId, mailboxAddress, providerId, requireGmailServer, requirePilotAddress } from "./helpers/gmail/policy";
+import { decimalId, gmailWatchDue, mailboxAddress, providerId, requireGmailServer, requirePilotAddress } from "./helpers/gmail/policy";
 import {
 	array,
 	composeReply,
@@ -61,6 +61,7 @@ async function syncMailbox(ctx: ActionCtx, mailboxId: Id<"gmailMailboxes">): Pro
 	);
 	if (!acquired) return false;
 	let more = false;
+	let released = false;
 	try {
 		const gmail = gmailClient(await access(acquired));
 		if (acquired.forceRecovery) {
@@ -70,10 +71,7 @@ async function syncMailbox(ctx: ActionCtx, mailboxId: Id<"gmailMailboxes">): Pro
 			more = true;
 			return false;
 		}
-		if (
-			Date.now() - acquired.watchRenewedAt >= 24 * 60 * 60_000 ||
-			acquired.watchExpiresAt < Date.now() + 60 * 60_000
-		) {
+		if (gmailWatchDue(acquired)) {
 			// No INBOX filter: native Gmail Sent replies must trigger the same path.
 			const watch = await gmail("/watch", { topicName: setting("GMAIL_PUBSUB_TOPIC") });
 			const expiresAt = Number(watch.expiration);
@@ -126,6 +124,16 @@ async function syncMailbox(ctx: ActionCtx, mailboxId: Id<"gmailMailboxes">): Pro
 						...(acquired.pageToken ? { pageToken: acquired.pageToken } : {}),
 					});
 					const page = historyPage(await gmail(`/history?${params}`));
+					if (page.done && !page.refs.length && !acquired.pageToken) {
+						released = await ctx.runMutation(internal.gmailState.finishEmptySync, {
+							mailboxId,
+							lease,
+							nextPageToken: page.nextPageToken,
+							done: page.done,
+							endHistoryId: page.endHistoryId,
+						});
+						if (released) return true;
+					}
 					await ctx.runMutation(internal.gmailState.stagePage, {
 						mailboxId,
 						lease,
@@ -201,7 +209,7 @@ async function syncMailbox(ctx: ActionCtx, mailboxId: Id<"gmailMailboxes">): Pro
 		});
 		return false;
 	} finally {
-		await ctx.runMutation(internal.gmailState.release, { mailboxId, lease, more });
+		if (!released) await ctx.runMutation(internal.gmailState.release, { mailboxId, lease, more });
 	}
 }
 export const sync = internalAction({
@@ -222,7 +230,7 @@ export const push = action({
 		if (await ctx.runMutation(internal.gmailState.acknowledge, notice)) return true;
 		await syncMailbox(ctx, m._id);
 		// The HTTP adapter sends 204 only after imported data and the complete cursor are durable.
-		return ctx.runMutation(internal.gmailState.acknowledge, notice);
+		return ctx.runMutation(internal.gmailState.acknowledge, { ...notice, synced: true });
 	},
 });
 export const connect = action({

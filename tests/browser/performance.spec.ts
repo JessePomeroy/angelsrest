@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-test("shop loads only leading images eagerly and supplies responsive candidates", async ({ page }) => {
+test("shop loads only leading images eagerly and supplies responsive candidates", { tag: "@desktop-only" }, async ({ page }) => {
 	await page.goto("/?fixture=shop");
 	const photos = page.locator(".catalog-photo");
 	expect(await photos.evaluateAll((images) => images.map((image) => image.getAttribute("loading"))))
@@ -36,12 +36,12 @@ test("large delivery galleries mount 48 items and retain whole-gallery selection
 	await expect(page.getByText("Showing 96 of 2000")).toBeVisible();
 });
 
-test("mobile navigation defers its renderer and budgets visible idle draws", async ({ page, isMobile }) => {
+test("mobile navigation defers its renderer and budgets visible idle draws", { tag: "@phone-chrome" }, async ({ page, isMobile }) => {
 	test.skip(!isMobile);
-	test.setTimeout(45_000);
+	test.setTimeout(60_000);
 	await page.emulateMedia({ reducedMotion: "no-preference" });
 	const surfaceRequests: string[] = [];
-	page.on("request", request => { if (request.url().includes("jelly-nav/surface")) surfaceRequests.push(request.url()); });
+	page.on("request", request => { if (/\/surface-[^/]*\.js$/.test(request.url())) surfaceRequests.push(request.url()); });
 	await page.addInitScript(() => {
 		let draws = 0;
 		Object.defineProperty(window, "navDraws", { get: () => draws });
@@ -58,7 +58,10 @@ test("mobile navigation defers its renderer and budgets visible idle draws", asy
 	expect(surfaceRequests).toHaveLength(0);
 	await page.locator(".sphere").tap();
 	await expect.poll(() => surfaceRequests.length).toBeGreaterThan(0);
-	await expect.poll(() => page.evaluate(() => Reflect.get(window, "navDraws"))).toBeGreaterThan(0);
+	// The first draw needs three.js, a shader compile and a few frames. A busy
+	// software GPU takes seconds for that, so wait for the nav to report it.
+	await expect(page.locator(".jelly-nav")).toHaveClass(/rendered/, { timeout: 20_000 });
+	expect(await page.evaluate(() => Reflect.get(window, "navDraws"))).toBeGreaterThan(0);
 	// Physics caps each step at 50ms, so slow software GPUs need more wall time.
 	// Keep ambient motion running within a 30fps idle draw budget.
 	await expect(async () => {

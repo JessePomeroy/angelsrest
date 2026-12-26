@@ -2,6 +2,7 @@ export type FileSystemWritableFileStreamLike = {
 	write: (data: Blob | BufferSource | string) => Promise<void>;
 	close: () => Promise<void>;
 	abort?: (reason?: unknown) => Promise<void>;
+	truncate?: (size: number) => Promise<void>;
 };
 
 export function abortReason(signal?: AbortSignal, message = "Gallery ZIP download canceled.") {
@@ -46,7 +47,8 @@ export async function withGalleryWritable(
 	signal: AbortSignal | undefined,
 	consume: (writer: {
 		write: FileSystemWritableFileStreamLike["write"];
-		abort: () => Promise<void>;
+		/** Discards everything written so far. */
+		restart: () => Promise<void>;
 	}) => Promise<void>,
 	cancellationMessage?: string,
 ) {
@@ -58,15 +60,20 @@ export async function withGalleryWritable(
 		await writable.abort?.(reason);
 	};
 	const abortOnCancellation = () => abort();
+	const run = (operation: Promise<void>) =>
+		raceWithAbort(operation, signal, abortOnCancellation, cancellationMessage);
 
 	try {
 		await consume({
-			write: (data) =>
-				raceWithAbort(writable.write(data), signal, abortOnCancellation, cancellationMessage),
-			abort: abortOnCancellation,
+			write: (data) => run(writable.write(data)),
+			restart: async () => {
+				if (!writable.truncate) throw new Error("This download cannot be restarted in place.");
+				// Truncating also moves the write position back to the start.
+				await run(writable.truncate(0));
+			},
 		});
 		throwIfAborted(signal, cancellationMessage);
-		await raceWithAbort(writable.close(), signal, abortOnCancellation, cancellationMessage);
+		await run(writable.close());
 		closed = true;
 	} catch (error) {
 		const reason = signal?.aborted ? abortReason(signal, cancellationMessage) : error;

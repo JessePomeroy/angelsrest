@@ -1,5 +1,5 @@
 import { ConvexError, type Infer, v } from "convex/values";
-import { api, components } from "./_generated/api";
+import { api, components, internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { internalMutation, internalQuery, mutation, query } from "./_generated/server";
@@ -9,7 +9,6 @@ import {
 	normalizeCatalogProductKinds,
 } from "./helpers/catalogProductPolicy";
 import { DEFAULT_LIST_LIMIT } from "./helpers/limits";
-import { provisionClientAdmin } from "./helpers/provisionClientAdmin";
 import { seedEmptyOrderRevenue } from "./helpers/orderRevenue";
 import { normalizePlatformClientInput, PLATFORM_CLIENT_SITE_IN_USE } from "./helpers/platformClientInput";
 import { requireClientPaymentBinding } from "./helpers/clientPaymentReadiness";
@@ -366,7 +365,12 @@ export const createClientWithAdmin = mutation({
 			subscriptionStatus: "none",
 			role: "client",
 		});
-		const { tokenIdentifier, passwordCreated } = await provisionClientAdmin(ctx, { ...identity, passwordHash: args.passwordHash });
+		// Same transaction as the tenant above: any failure here removes both.
+		const { tokenIdentifier, passwordCreated } = await ctx.runMutation(internal.clientAdminProvisioning.provision, {
+			name: identity.name,
+			email: identity.email,
+			passwordHash: args.passwordHash,
+		});
 		await ctx.db.patch(clientId, { adminIdentityIds: [tokenIdentifier] });
 		return { clientId, passwordCreated };
 	},

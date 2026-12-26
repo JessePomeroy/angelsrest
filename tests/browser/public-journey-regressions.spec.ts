@@ -16,7 +16,7 @@ for (const kind of ["product", "set"]) {
 		await expect(page.getByLabel("Border", { exact: true })).toHaveValue("0.25");
 	});
 
-	test(`${kind} normalizes unavailable URL choices before purchase`, async ({ page }) => {
+	test(`${kind} normalizes unavailable URL choices before purchase`, { tag: "@desktop-only" }, async ({ page }) => {
 		await page.goto(`/?fixture=print&kind=${kind}&paper=invalid&size=invalid&frame=invalid&border=invalid`);
 		await expect(page.getByLabel("Material", { exact: true })).toHaveValue("archival-matte");
 		await expect(page.getByLabel("Size", { exact: true })).toHaveValue("8x10");
@@ -45,7 +45,7 @@ for (const kind of ["product", "set"]) {
 }
 
 for (const kind of ["page", "drawer"]) {
-	test(`${kind} distinguishes equal-price frames and preserves configuration in review links`, async ({ page }) => {
+	test(`${kind} distinguishes equal-price frames and preserves configuration in review links`, { tag: "@phone-chrome" }, async ({ page }) => {
 		await page.addInitScript(() => {
 			localStorage.setItem("angelsrest:cart:v3", JSON.stringify({
 				updatedAt: new Date().toISOString(),
@@ -77,7 +77,7 @@ for (const kind of ["page", "drawer"]) {
 	});
 }
 
-test("desktop navigation exposes the current section", async ({ page }) => {
+test("desktop navigation exposes the current section", { tag: "@desktop-only" }, async ({ page }) => {
 	await page.setViewportSize({ width: 1440, height: 1000 });
 	await page.goto("/?fixture=chrome&purchase=true");
 	await expect(page.getByRole("navigation", { name: "Main navigation" }).getByRole("link", { name: "Shop", exact: true })).toHaveAttribute("aria-current", "page");
@@ -103,7 +103,7 @@ test("quick navigation does not announce stale progress", async ({ page }) => {
 	await expect(page.getByRole("main")).toHaveAttribute("aria-busy", "false");
 });
 
-test("portfolio controls include descriptions and lightbox arrows have 44px targets", async ({ page }) => {
+test("portfolio controls include descriptions and lightbox arrows have 44px targets", { tag: "@phone-chrome" }, async ({ page }) => {
 	await page.goto("/?fixture=content&kind=portfolio-page");
 	await page.getByRole("button", { name: "View image 1: First portfolio image", exact: true }).click();
 	const lightbox = page.getByRole("dialog");

@@ -184,7 +184,7 @@ test("keyboard focus and reduced motion preserve immediate feedback and lightbox
 	await expect(images.nth(hasHoverFrame ? 2 : 1)).toBeFocused();
 });
 
-test("touch opens a photograph in one tap without a sticky hover frame", async ({ page, isMobile }) => {
+test("touch opens a photograph in one tap without a sticky hover frame", { tag: "@phone-chrome" }, async ({ page, isMobile }) => {
 	test.skip(!isMobile, "Requires a touch viewport");
 	await page.goto("/?fixture=content&kind=portfolio-page&mixed");
 	const image = page.locator(".image-button").nth(1);
