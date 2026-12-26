@@ -48,7 +48,7 @@
 		"convex-test": "^0.0.52",
 		"husky": "^9.1.7",
 		"jsdom": "^29.1.1",
-		"lint-staged": "^16.4.0",
+		"lint-staged": "^17.7.1",
 		"oxlint": "1.86.0",
 		"svelte": "^5.56.4",
 		"svelte-check": "^4.4.6",
