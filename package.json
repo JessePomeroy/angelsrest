@@ -75,7 +75,7 @@
 		"resend": "^6.12.2",
 		"sharp": "^0.35.5",
 		"stripe": "20.3.1",
-		"supports-color": "^10.2.2",
+		"supports-color": "^11.0.0",
 		"svelte-dnd-action": "^0.9.69"
 	},
 	"lint-staged": {
