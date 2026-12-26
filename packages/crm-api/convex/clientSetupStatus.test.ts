@@ -70,7 +70,7 @@ describe("creator client setup status", () => {
 		expect(await creator.query(api.platform.getClientSetupStatus, normalized)).toEqual({ kind: "absent", siteUrl: input.siteUrl });
 		await t.run(async (ctx) => {
 			const { internalAdapter } = await createAuth(ctx).$context;
-			await internalAdapter.createUser({ name: input.name, email: input.email, emailVerified: true });
+			await internalAdapter.createUser({ name: input.name, email: input.email, emailVerified: true }, { method: "admin" });
 		});
 		expect(await creator.query(api.platform.getClientSetupStatus, normalized)).toEqual({ kind: "absent", siteUrl: input.siteUrl });
 		expect(await creator.query(api.platform.getClientSetupStatus, { ...input, expectedTenantId: otherTenantId })).toEqual({
