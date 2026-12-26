@@ -1,5 +1,20 @@
 # @jessepomeroy/crm-api
 
+## 7.0.1
+
+### Patch Changes
+
+- 2e80f38: Platform functions no longer load Better Auth on every call. Creating a client login, the one operator step that needs it, moves to its own internal mutation in the same transaction, so a failure still leaves no tenant or login behind. The published `api` surface is unchanged; the generated `internal` types gain that mutation.
+- af680f6: `galleries.reorderImages` now writes only the images whose order changes. The
+  admin grid sends every image on each drag, so moving one image 10 places in a
+  2,000-image delivery gallery wrote 2,000 rows and now writes 11. Every image is
+  still checked against the first image's site before any write, and the arguments
+  and result are unchanged.
+- 2e4db66: Resolve small favorites and selected delivery-gallery downloads in one call instead of scanning the gallery 48 rows at a time, and page larger download selections 500 rows at a time. Arguments, return shape, file order and recipient checks are unchanged, and a scan already in progress continues from its cursor.
+- 02f3546: The minute Gmail catch-up now checks a quiet mailbox every five minutes instead of every minute, but only while its push notices are proven to arrive: a notice has come in since the watch was last renewed, and the last run succeeded. A mailbox with an unproven or expiring watch, a failed run, unfinished work, or a notice or send in the last five minutes keeps its one-minute checks. A change found before any notice announced it, or a notice whose run could not cover it, clears `lastNoticeAt` and brings back one-minute checks until a notice is covered. One lost notice can delay mail by up to five minutes plus the run. While push is proven, `policy.staleAfterMs` in the Gmail queries and the matching limit in `queueSend` are seven minutes; otherwise they stay at two. Sends still sync before they submit. No schema or public argument changes; `policy` gains `quietSyncMs`, `quietStaleAfterMs` and `activeMs`.
+- 7328cc3: A Gmail sync that finds no new mail now finishes in one mutation instead of six further calls. The mailbox no longer looks like it is recovering during those runs, so an open conversation does not pause sending. Runs with new mail, recovery and the schedule are unchanged. The published `api` surface is unchanged; the generated `internal` types gain `gmailState.finishEmptySync`.
+- b9c3f66: The minute retention run reads only Gmail conversations that have expired or whose erasure was interrupted, instead of every stored conversation. A run with nothing due is one call and no documents. The 30-day deadline, unresolved-send holds and erasure stages are unchanged. Adds the `gmailConversations.by_deletingAt` index, which Convex fills during deploy; existing rows need no migration. The published `api` surface is unchanged; the generated `internal` and `dataModel` types gain the run's arguments and the index.
+
 ## 7.0.0
 
 ### Major Changes
