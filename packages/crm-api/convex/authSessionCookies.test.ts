@@ -61,11 +61,10 @@ async function fixture() {
 		const auth = createAuth(ctx);
 		const context = await auth.$context;
 		expect(context.skipOriginCheck).toBe(false);
-		const user = await context.internalAdapter.createUser({
-			name: "Session fixture",
-			email,
-			emailVerified: true,
-		});
+		const user = await context.internalAdapter.createUser(
+			{ name: "Session fixture", email, emailVerified: true },
+			{ method: "admin" },
+		);
 		await context.internalAdapter.createAccount({
 			userId: user.id,
 			accountId: user.id,
