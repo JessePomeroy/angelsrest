@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import { computedColor } from "./computedColor";
 
 for (const kind of ["standard", "behindTheScenes", "caseStudy", "clientStory", "technical"]) {
-	test(`${kind} preserves readable rich text in light and dark`, async ({ page }) => {
+	test(`${kind} preserves readable rich text in light and dark`, { tag: "@phone-chrome" }, async ({ page }) => {
 		const errors: string[] = [];
 		page.on("pageerror", (error) => errors.push(error.message));
 		await page.emulateMedia({ reducedMotion: "reduce", colorScheme: "light" });
@@ -44,7 +44,7 @@ for (const kind of ["standard", "behindTheScenes", "caseStudy", "clientStory", "
 	});
 }
 
-test("blog listing handles populated and empty content", async ({ page }) => {
+test("blog listing handles populated and empty content", { tag: "@desktop-only" }, async ({ page }) => {
 	await page.goto("/?fixture=blog&kind=index");
 	await expect(page.getByRole("link", { name: /An afternoon by the water/i })).toHaveAttribute("href", "/blog/afternoon");
 	await page.goto("/?fixture=blog&kind=empty");

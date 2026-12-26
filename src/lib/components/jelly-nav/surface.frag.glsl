@@ -1,4 +1,6 @@
+#version 300 es
 precision highp float;
+precision highp int;
 
 uniform vec2 uSize;
 uniform vec3 uDrops[7];
@@ -12,7 +14,8 @@ uniform float uAgitation;
 uniform float uAmbientRipple;
 uniform float uDark;
 uniform float uWarmth;
-varying vec2 vUv;
+in vec2 vUv;
+out vec4 fragColor;
 
 // Smooth union gives the separating drops a shared surface and a thinning
 // neck. On return, their normals merge continuously instead of overlapping.
@@ -123,6 +126,33 @@ vec3 environment(vec3 ray) {
 		+ vec3(0.94, 0.97, 1.0) * strip * 1.0 + lowerLight * 0.55;
 }
 
+// The filmic curve and sRGB encoding below are adapted from three.js r185, which
+// drew this shader before. Its constants keep the water's colors the same.
+// Copyright 2010-2026 three.js authors, MIT License:
+// https://github.com/mrdoob/three.js/blob/r185/LICENSE
+vec3 acesFilmic(vec3 color) {
+	// Matrix columns are transposed from the published ACES fit.
+	const mat3 toAces = mat3(
+		0.59719, 0.07600, 0.02840,
+		0.35458, 0.90834, 0.13383,
+		0.04823, 0.01566, 0.83777
+	);
+	const mat3 fromAces = mat3(
+		1.60475, -0.10208, -0.00327,
+		-0.53108, 1.10813, -0.07276,
+		-0.07367, -0.00605, 1.07602
+	);
+	color = toAces * (color / 0.6);
+	vec3 a = color * (color + 0.0245786) - 0.000090537;
+	vec3 b = color * (0.983729 * color + 0.4329510) + 0.238081;
+	return clamp(fromAces * (a / b), 0.0, 1.0);
+}
+
+vec3 linearToSrgb(vec3 color) {
+	vec3 curve = pow(color, vec3(0.41666)) * 1.055 - vec3(0.055);
+	return mix(curve, color * 12.92, vec3(lessThanEqual(color, vec3(0.0031308))));
+}
+
 void main() {
 	vec2 xy = (vUv - 0.5) * uSize;
 	// Reject empty pixels before the ray march; the canvas is cropped to the
@@ -164,7 +194,5 @@ void main() {
 	color = mix(color, color * vec3(0.96, 0.99, 1.0), 0.2);
 	float reflectedLight = smoothstep(0.6, 1.6, max(reflection.r, max(reflection.g, reflection.b)));
 	float alpha = clamp(0.20 + rim * 0.57 + specular * 0.48 + reflectedLight * 0.5 + uDark * 0.04, 0.0, 0.92);
-	gl_FragColor = vec4(color, alpha);
-	#include <tonemapping_fragment>
-	#include <colorspace_fragment>
+	fragColor = vec4(linearToSrgb(acesFilmic(color)), alpha);
 }

@@ -91,3 +91,54 @@ test("keeps modal layers outside clipping ancestors and preserves editable contr
 	assert.match(html, /layer-name="Native calendar indicator"/);
 	assert.match(html, /Top-layer content/);
 });
+
+test("captures grain from a canvas that a worker draws", async (t) => {
+	const output = await fs.mkdtemp(path.join(os.tmpdir(), "angelsrest-handbook-test-"));
+	t.after(() => fs.rm(output, { recursive: true, force: true }));
+	const browser = await chromium.launch();
+	t.after(() => browser.close());
+	const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+	await page.setContent(
+		'<!doctype html><html><body><main><p>Grain</p><canvas class="grain-canvas" aria-hidden="true" style="width:40px;height:30px"></canvas></main></body></html>',
+	);
+	await page.evaluate(async () => {
+		const canvas = document.querySelector("canvas");
+		const offscreen = canvas.transferControlToOffscreen();
+		const source =
+			"onmessage = ({ data }) => { const c = data.getContext('2d'); c.fillStyle = 'rgb(200,10,20)'; c.fillRect(0, 0, 300, 150); requestAnimationFrame(() => requestAnimationFrame(() => postMessage(0))); }";
+		const worker = new Worker(URL.createObjectURL(new Blob([source])));
+		await new Promise((resolve) => {
+			worker.onmessage = resolve;
+			worker.postMessage(offscreen, [offscreen]);
+		});
+	});
+	await captureHandbookPage(page, output, "worker-grain");
+	const grain = await fs.readFile(path.join(output, "worker-grain-grain-0.png"), "base64");
+	const pixel = await page.evaluate(async (dataUrl) => {
+		const image = new Image();
+		image.src = dataUrl;
+		await image.decode();
+		const context = document.createElement("canvas").getContext("2d");
+		context.drawImage(image, 0, 0);
+		return [image.width, image.height, ...context.getImageData(20, 15, 1, 1).data];
+	}, `data:image/png;base64,${grain}`);
+	assert.deepEqual(pixel, [40, 30, 200, 10, 20, 255]);
+});
+
+test("brings back the navigation icons that a worker draws at rest", async (t) => {
+	const output = await fs.mkdtemp(path.join(os.tmpdir(), "angelsrest-handbook-test-"));
+	t.after(() => fs.rm(output, { recursive: true, force: true }));
+	const browser = await chromium.launch();
+	t.after(() => browser.close());
+	const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+	await page.setContent(
+		`<!doctype html><html><style>.resting span{opacity:0}</style><body><main class="jelly-nav resting"><span><svg width="10" height="10" viewBox="0 0 24 24"><path d="M3 3h18"/></svg></span></main></body></html>`,
+	);
+	await page.evaluate(() => {
+		const nav = document.querySelector(".jelly-nav");
+		addEventListener("resize", () => requestAnimationFrame(() => nav.classList.remove("resting")));
+	});
+	const { fragments } = await captureHandbookPage(page, output, "resting-nav");
+	const html = fragments.flatMap((fragment) => [fragment.html, ...fragment.childHtml]).join("");
+	assert.match(html, /d="M3 3h18"/);
+});

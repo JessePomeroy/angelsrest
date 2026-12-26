@@ -65,7 +65,7 @@ test("About portrait supports keyboard toggle, Escape, blur and a visible focus 
 	await expect(portrait.locator("img")).toBeVisible();
 });
 
-test("About portrait supports repeated hover or tap without changing its crop", async ({ page }, testInfo) => {
+test("About portrait supports repeated hover or tap without changing its crop", { tag: "@phone-chrome" }, async ({ page }, testInfo) => {
 	// The real portrait is 2:3, taller than the About frame's 3:4 crop.
 	const src = "data:image/svg+xml," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="300" height="450"><rect width="300" height="450" fill="#789abc"/></svg>');
 	await page.goto(`/?fixture=content&kind=about&portrait=${encodeURIComponent(src)}`);
@@ -94,7 +94,7 @@ test("an invalid portrait URL leaves the About fallback usable without a page er
 	expect(errors).toEqual([]);
 });
 
-test("About replacement disconnects pending image work before it can paint the new portrait", async ({ page }, testInfo) => {
+test("About replacement disconnects pending image work before it can paint the new portrait", { tag: "@phone-chrome" }, async ({ page }, testInfo) => {
 	await page.addInitScript(() => {
 		const NativeImage = window.Image;
 		window.asciiPending = [];
@@ -160,7 +160,7 @@ test("About replacement disconnects pending image work before it can paint the n
 	expect(await page.evaluate(() => window.asciiRasterDraws)).toBe(draws);
 });
 
-test("About canvas can read a cross-origin portrait after its ordinary response is cached", async ({ page }, testInfo) => {
+test("About canvas can read a cross-origin portrait after its ordinary response is cached", { tag: "@phone-chrome" }, async ({ page }, testInfo) => {
 	const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="300" height="400"><rect width="300" height="400" fill="#789abc"/></svg>';
 	const requests: { path: string | undefined; origin: string | undefined; mode: string | string[] | undefined }[] = [];
 	const errors: string[] = [];

@@ -6,6 +6,7 @@ import { hashPassword } from "better-auth/crypto";
 import { convexTest } from "convex-test";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { createAuth } from "./auth";
+import { refreshGoogleTokens } from "./gmailAuthLink";
 import schema from "./schema";
 
 const modules = import.meta.glob("./**/*.ts");
@@ -66,7 +67,7 @@ describe("operator-configured custom-domain authentication", () => {
 				name: "Domain fixture",
 				email,
 				emailVerified: true,
-			});
+			}, { method: "admin" });
 			await internalAdapter.createAccount({
 				userId: user.id,
 				accountId: user.id,
@@ -133,7 +134,8 @@ describe("Gmail permission does not own admin sign-in", () => {
 		const t = convexTest(schema, modules); betterAuthTest.register(t);
 		await t.run(async ctx => {
 			const auth = createAuth(ctx);
-			await expect(auth.api.refreshToken({ body: { providerId: "google" }, headers: new Headers() })).rejects.toMatchObject({ status: "UNAUTHORIZED" });
+			await expect(refreshGoogleTokens(auth, new Headers())).rejects.toMatchObject({ status: "UNAUTHORIZED" });
+			await expect(auth.api.refreshToken({ body: { accountId: "any-account" }, headers: new Headers() })).rejects.toMatchObject({ status: "UNAUTHORIZED" });
 		});
 	});
 });
@@ -143,7 +145,7 @@ test("installed Better Auth requests additional scopes only on an authenticated 
  const passwordHash=await hashPassword(password);
  await t.run(async ctx=>{
   const auth=createAuth(ctx),{internalAdapter}=await auth.$context;
-  const user=await internalAdapter.createUser({name:"Link fixture",email,emailVerified:true});
+  const user=await internalAdapter.createUser({name:"Link fixture",email,emailVerified:true},{method:"admin"});
   await internalAdapter.createAccount({userId:user.id,accountId:user.id,providerId:"credential",password:passwordHash});
   const login=await auth.handler(new Request("https://fixture.convex.site/api/auth/sign-in/email",{method:"POST",headers:{origin:"https://angelsrest.online","content-type":"application/json"},body:JSON.stringify({email,password})}));
   expect(login.status).toBe(200);
@@ -176,7 +178,7 @@ test.each([false, true])("installed Google token refresh persists safely through
 	try {
 		await t.run(async ctx => {
 			const auth = createAuth(ctx), { internalAdapter } = await auth.$context;
-			const user = await internalAdapter.createUser({ name: "Refresh fixture", email, emailVerified: true });
+			const user = await internalAdapter.createUser({ name: "Refresh fixture", email, emailVerified: true }, { method: "admin" });
 			const account = await internalAdapter.createAccount({
 				userId: user.id,
 				accountId: "fixture-google-subject",
@@ -186,10 +188,15 @@ test.each([false, true])("installed Google token refresh persists safely through
 				accessTokenExpiresAt: new Date(Date.now() + 3600_000),
 				scope,
 			});
-			const refreshed = await auth.api.refreshToken({ body: { providerId: "google", userId: user.id } });
+			// The same call "Connect Gmail" makes, with the signed-in person's session, against the installed library.
+			await internalAdapter.createAccount({ userId: user.id, accountId: user.id, providerId: "credential", password: await hashPassword(password) });
+			const login = await auth.handler(new Request("https://fixture.convex.site/api/auth/sign-in/email", { method: "POST", headers: { origin: "https://angelsrest.online", "content-type": "application/json" }, body: JSON.stringify({ email, password }) }));
+			expect(login.status).toBe(200);
+			const cookie = login.headers.getSetCookie().map(value => value.split(";")[0]).join("; ");
+			const refreshed = await refreshGoogleTokens(auth, new Headers({ cookie, origin: "https://angelsrest.online" }));
 			expect(refreshed.accessToken).toBe("fixture-access-refreshed");
 			expect(refreshed.refreshToken).toBe(rotates ? "fixture-refresh-rotated" : "fixture-refresh-original");
-			const saved = await internalAdapter.findAccounts(user.id);
+			const saved = (await internalAdapter.findAccounts(user.id)).filter(row => row.providerId === "google");
 			expect(saved).toHaveLength(1);
 			expect(saved[0]).toMatchObject({
 				id: account.id,
