@@ -44,7 +44,9 @@ function openModal(index: number) {
     Masonry image grid using CSS columns
     - columns-2/3/4 creates the masonry effect (images flow into columns)
     - break-inside-avoid prevents images from splitting across columns
-    - Uses optimized thumbnail URLs (400px webp)
+    - Phones: 90px, not the true width, keeps 2x to 3.5x screens on the 320px
+      file (about 1.8x sharpness). The 768px file is 4 to 5 times the bytes.
+      Tapping a photo still opens the large version.
   -->
   <MagneticImages>
     <div class="image-grid">
@@ -57,7 +59,7 @@ function openModal(index: number) {
         >
           <img data-water-lens
             src={image.thumbnail} srcset={image.srcset}
-            sizes="(min-width: 1100px) calc((min(100vw, 1400px) - 104px) / 4), (min-width: 768px) calc((100vw - 96px) / 3), calc((100vw - 40px) / 2)"
+            sizes="(min-width: 1100px) calc((min(100vw, 1400px) - 104px) / 4), (min-width: 768px) calc((100vw - 96px) / 3), (min-width: 481px) calc((100vw - 40px) / 2), 90px"
             width={image.width} height={image.height}
             alt={image.alt || "Gallery image " + (i + 1)}
             loading={i === 0 ? "eager" : "lazy"} decoding="async"
