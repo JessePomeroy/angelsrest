@@ -17,4 +17,5 @@ export async function goto(href: string) {
 }
 export function afterNavigate(callback: () => void) { callback(); }
 export function beforeNavigate() {}
+export function onNavigate() {}
 export async function invalidateAll() {}

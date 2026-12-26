@@ -1,5 +1,5 @@
 <script lang="ts">
-import AdminLayout from "@jessepomeroy/admin/components/AdminLayout";
+import AdminLayout from "./AdminSections.svelte";
 import AuthGuard from "@jessepomeroy/admin/components/AuthGuard";
 import LoadingState from "@jessepomeroy/admin/components/LoadingState";
 import { isTenantAdminServerAuthorized, setAdminConfig, shouldHoldAdminShellForServerSession, shouldRefreshAdminServerSession } from "@jessepomeroy/admin/core";
@@ -9,8 +9,11 @@ import { browser } from "$app/environment";
 import { invalidateAll } from "$app/navigation";
 import { PUBLIC_CONVEX_URL } from "$env/static/public";
 import { authClient } from "$lib/auth/client";
-import { reloadAdminRoot } from "$lib/adminFullPageReload";
+import { reloadAdminPage, reloadAdminRoot } from "$lib/adminFullPageReload";
 import { adminConfig } from "$lib/config/admin";
+
+// Long enough for a slow phone connection, short enough not to look frozen.
+const SIGN_IN_TIMEOUT_MS = 15_000;
 
 let { data, children } = $props();
 
@@ -172,10 +175,12 @@ async function signOutOfRecovery() {
 // continue through the `/api/admin/mutation` HTTP proxy — the
 // duplication is intentional belt-and-suspenders, and keeps the
 // mutation path cookie-only for defence-in-depth.
-setupConvex(PUBLIC_CONVEX_URL);
+const convexClient = setupConvex(PUBLIC_CONVEX_URL);
 setupAuth(
 	() => ({
-		isLoading: recoveryStatus === "refreshing",
+		// Check the session first. Reading recoveryStatus once authorized would
+		// restart setupAuth when the refresh settles and waste a token request.
+		isLoading: !serverSessionAuthorized && recoveryStatus === "refreshing",
 		isAuthenticated: serverSessionAuthorized,
 		fetchAccessToken: async () => {
 			const { data } = await authClient.convex.token();
@@ -189,6 +194,42 @@ let shouldRecoverConvexAuth = $derived(
 	serverSessionAuthorized && !convexAuth.isLoading && !convexAuth.isAuthenticated,
 );
 
+// Svelte runs a new page's effects before this layout's. If a page mounted in
+// the same update that authorizes the session, its queries would leave before
+// setupAuth pauses the socket, and Convex would refuse them. Hold the page for
+// that one update. This effect must stay below setupAuth so it runs second.
+let convexAuthStarted = $state(untrack(() => serverSessionAuthorized));
+$effect(() => {
+	convexAuthStarted = serverSessionAuthorized;
+});
+
+// hasEverConnected turns true when the socket first opens with no token request
+// outstanding. Dropped connections and token renewals never reset it, so the
+// timeout below applies to the first sign-in only, not to a page in use.
+let convexConnected = $state(convexClient.connectionState().hasEverConnected);
+onDestroy(
+	convexClient.subscribeToConnectionState((connection) => {
+		convexConnected = connection.hasEverConnected;
+	}),
+);
+
+let signingIn = $derived(
+	clientSessionPending ||
+		(shouldHoldAdminShell && recoveryStatus !== "settled") ||
+		(serverSessionAuthorized && (convexAuth.isLoading || !convexConnected)),
+);
+let signInTimedOut = $state(false);
+$effect(() => {
+	if (!signingIn) return;
+	const timer = setTimeout(() => {
+		signInTimedOut = true;
+	}, SIGN_IN_TIMEOUT_MS);
+	return () => {
+		clearTimeout(timer);
+		signInTimedOut = false;
+	};
+});
+
 setAdminConfig({
 	...adminConfig,
 	get galleryWorkerUrl() {
@@ -198,32 +239,40 @@ setAdminConfig({
 });
 </script>
 
-<AuthGuard>
-	{#if shouldHoldAdminShell && recoveryStatus === "settled"}
-		<div class="admin-session-recovery" data-admin>
-			<h1>admin access unavailable</h1>
-			<p>{data.adminSession?.status === "unauthorized"
-				? "this account is not authorized to access this admin panel."
-				: "we could not verify your session. retry or sign out to sign in again."}</p>
-			{#if recoveryError}<p role="alert">{recoveryError}</p>{/if}
-			<button type="button" onclick={refreshServerSession} disabled={signOutPending}>retry</button>
-			<button type="button" onclick={signOutOfRecovery} disabled={signOutPending}>{signOutPending ? "signing out…" : "sign out"}</button>
-		</div>
-	{:else if shouldHoldAdminShell}
-		<div class="admin-session-loading" data-admin>
-			<LoadingState />
-		</div>
-	{:else if shouldRecoverConvexAuth}
-		<div class="admin-session-recovery" data-admin>
-			<p>your session expired.</p>
-			<button type="button" onclick={reloadAdminRoot}>sign in again</button>
-		</div>
-	{:else}
-		<AdminLayout {data}>
-			{@render children()}
-		</AdminLayout>
-	{/if}
-</AuthGuard>
+{#snippet sessionRecovery(retry: () => void)}
+	<div class="admin-session-recovery" data-admin>
+		<h1>admin access unavailable</h1>
+		<p>{data.adminSession?.status === "unauthorized"
+			? "this account is not authorized to access this admin panel."
+			: "we could not verify your session. retry or sign out to sign in again."}</p>
+		{#if recoveryError}<p role="alert">{recoveryError}</p>{/if}
+		<button type="button" onclick={retry} disabled={signOutPending}>retry</button>
+		<button type="button" onclick={signOutOfRecovery} disabled={signOutPending}>{signOutPending ? "signing out…" : "sign out"}</button>
+	</div>
+{/snippet}
+
+{#if signInTimedOut}
+	{@render sessionRecovery(reloadAdminPage)}
+{:else}
+	<AuthGuard>
+		{#if shouldHoldAdminShell && recoveryStatus === "settled"}
+			{@render sessionRecovery(refreshServerSession)}
+		{:else if shouldHoldAdminShell || !convexAuthStarted}
+			<div class="admin-session-loading" data-admin>
+				<LoadingState />
+			</div>
+		{:else if shouldRecoverConvexAuth}
+			<div class="admin-session-recovery" data-admin>
+				<p>your session expired.</p>
+				<button type="button" onclick={reloadAdminRoot}>sign in again</button>
+			</div>
+		{:else}
+			<AdminLayout {data}>
+				{@render children()}
+			</AdminLayout>
+		{/if}
+	</AuthGuard>
+{/if}
 
 <style>
 	.admin-session-loading {

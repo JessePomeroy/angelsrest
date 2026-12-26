@@ -12,6 +12,7 @@ const boundary = vi.hoisted(() => {
 		signOut: vi.fn<() => Promise<unknown>>(),
 		close: vi.fn<() => Promise<void>>(),
 		reload: vi.fn(),
+		reloadPage: vi.fn(),
 		subscribe(callback: (value: ClientSession) => void) {
 			subscribers.add(callback);
 			callback(value);
@@ -25,7 +26,10 @@ const boundary = vi.hoisted(() => {
 });
 
 vi.mock("$app/navigation", () => ({ invalidateAll: boundary.invalidate }));
-vi.mock("$lib/adminFullPageReload", () => ({ reloadAdminRoot: boundary.reload }));
+vi.mock("$lib/adminFullPageReload", () => ({
+	reloadAdminRoot: boundary.reload,
+	reloadAdminPage: boundary.reloadPage,
+}));
 vi.mock("$lib/auth/client", () => ({
 	authClient: {
 		useSession: () => ({ subscribe: boundary.subscribe }),
@@ -38,7 +42,10 @@ vi.mock("$lib/config/admin", () => ({
 }));
 vi.mock("convex-svelte", () => ({
 	closeConvex: boundary.close,
-	setupConvex: vi.fn(),
+	setupConvex: () => ({
+		connectionState: () => ({ hasEverConnected: true }),
+		subscribeToConnectionState: () => () => {},
+	}),
 	setupAuth: vi.fn(),
 	useAuth: () => ({ isLoading: false, isAuthenticated: true }),
 	useQuery: () => {
@@ -116,6 +123,7 @@ afterEach(async () => {
 	component = undefined;
 	document.body.replaceChildren();
 	vi.unstubAllGlobals();
+	vi.useRealTimers();
 });
 
 describe("real shared guard with host server-session recovery", () => {
@@ -199,6 +207,36 @@ describe("real shared guard with host server-session recovery", () => {
 		expect(boundary.invalidate).toHaveBeenCalledTimes(2);
 		expect(button("retry")).toBeDefined();
 		expectNoChildren();
+	});
+
+	it.each([
+		"browser session",
+		"server session",
+	] as const)("offers retry and sign-out when the %s check never finishes", async (stalled) => {
+		vi.useFakeTimers();
+		if (stalled === "browser session") boundary.emit({ data: null, isPending: true });
+		else boundary.invalidate.mockReturnValue(deferred().promise);
+		await open({ status: "unauthenticated" });
+		await vi.advanceTimersByTimeAsync(14_900);
+		expect(document.querySelector(".admin-session-recovery")).toBeNull();
+		await vi.advanceTimersByTimeAsync(200);
+		expect(document.body.textContent).toContain("could not verify your session");
+		expect(button("sign out")).toBeDefined();
+		expectNoChildren();
+		button("retry").click();
+		expect(boundary.reloadPage).toHaveBeenCalledTimes(1);
+	});
+
+	it("opens the page by itself when a slow sign-in finishes after the timeout", async () => {
+		vi.useFakeTimers();
+		boundary.invalidate.mockReturnValue(deferred().promise);
+		await open({ status: "unauthenticated" });
+		await vi.advanceTimersByTimeAsync(15_100);
+		expect(button("retry")).toBeDefined();
+		component?.setServerSession(authorized);
+		await settle();
+		expect(document.querySelector("[data-protected-child]")).not.toBeNull();
+		expect(document.querySelector(".admin-session-recovery")).toBeNull();
 	});
 
 	it("ignores an old refresh completion after the browser session changes", async () => {

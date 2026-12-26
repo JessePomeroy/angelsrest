@@ -3,17 +3,17 @@
  *
  * Composes:
  * - Security headers
- * - Server error capture through @sentry/node (audit #50a — no perf tracing)
+ * - Server error capture through Sentry (audit #50a — no perf tracing)
  *
- * The Sentry init itself lives in `instrumentation.server.ts` per SvelteKit
- * 2.31+ pattern. This file only captures unexpected server errors.
+ * The Sentry SDK is loaded by `$lib/server/errorReporting` on the first error.
+ * This file only reports unexpected server errors.
  */
 
-import { captureException, flush, withIsolationScope } from "@sentry/node";
 import type { Handle, HandleServerError } from "@sveltejs/kit";
 import { env } from "$env/dynamic/private";
 import { getContentSecurityPolicy } from "$lib/config/securityPolicy";
 import { applyCapabilityResponsePrivacy } from "$lib/server/capabilityResponsePrivacy";
+import { finishErrorReports, reportError, withRequestReporting } from "$lib/server/errorReporting";
 import { applyPublicPageCache } from "$lib/server/publicPageCache";
 import { isStagingEnvironment } from "$lib/server/runtimeConfig";
 
@@ -80,11 +80,9 @@ const appHandle: Handle = async ({ event, resolve }) => {
 };
 
 export const handle: Handle = (input) =>
-	withIsolationScope((scope) => {
-		scope.setTag("route", input.event.route.id ?? input.event.url.pathname);
-		scope.setTag("method", input.event.request.method);
-		return appHandle(input);
-	});
+	withRequestReporting(input.event.request, input.event.route.id ?? input.event.url.pathname, () =>
+		appHandle(input),
+	);
 
 function isExpectedClientError(input: Parameters<HandleServerError>[0]): boolean {
 	if (input.status >= 400 && input.status < 500) return true;
@@ -96,13 +94,17 @@ function isExpectedClientError(input: Parameters<HandleServerError>[0]): boolean
 
 export const handleError: HandleServerError = async (input) => {
 	if (!isExpectedClientError(input)) {
-		captureException(input.error, {
-			mechanism: {
-				type: "auto.function.sveltekit.handle_error",
-				handled: false,
+		reportError(
+			input.error,
+			{
+				mechanism: {
+					type: "auto.function.sveltekit.handle_error",
+					handled: false,
+				},
 			},
-		});
-		await flush(2000);
+			input.event.request,
+		);
+		await finishErrorReports();
 	}
 
 	if (input.error instanceof Error) {

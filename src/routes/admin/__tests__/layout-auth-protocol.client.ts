@@ -5,6 +5,7 @@ import { closeConvex, getConvexClient } from "convex-svelte";
 import { createRawSnippet, mount, tick, unmount } from "svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import AdminRouteLayout from "../+layout.svelte";
+import SessionHarness from "./AdminSessionHarness.svelte";
 
 type SessionValue = {
 	data: { user: { email: string } } | null;
@@ -172,6 +173,13 @@ function getConfiguredAuthClient() {
 	return authHarness.configuredClient;
 }
 
+const adminSession = {
+	status: "authorized" as const,
+	email: "creator@example.com",
+	tier: "full" as const,
+	isCreator: true,
+};
+
 const authorizedData = {
 	galleryWorkerUrl: "https://staging-worker.example",
 	isPreview: false,
@@ -187,12 +195,7 @@ const authorizedData = {
 			keywords: [],
 		},
 	},
-	adminSession: {
-		status: "authorized" as const,
-		email: "creator@example.com",
-		tier: "full" as const,
-		isCreator: true,
-	},
+	adminSession,
 };
 
 describe("admin layout Convex auth protocol and lifecycle", () => {
@@ -310,6 +313,26 @@ describe("admin layout Convex auth protocol and lifecycle", () => {
 		});
 	}
 
+	const crmClients = makeFunctionReference<"query", Record<string, never>, unknown>(
+		"crm:listClients",
+	);
+
+	function mountReturnVisit(session: { status: "unauthenticated" } | typeof adminSession) {
+		const page = createRawSnippet(() => ({
+			render: () => "<div data-page-query></div>",
+			setup: () => getConvexClient().onUpdate(crmClients, {}, () => undefined),
+		}));
+		const harness = mount(SessionHarness, {
+			target: document.body,
+			props: { initialSession: session, page },
+		});
+		component = harness;
+		return harness;
+	}
+
+	const pageIsOpen = () => document.querySelector("[data-page-query]") !== null;
+	const pageQueries = () => records.filter(({ message }) => addsQuery(message, "crm:listClients"));
+
 	beforeEach(() => {
 		autoFinishSocketClose = true;
 		component = null;
@@ -350,6 +373,7 @@ describe("admin layout Convex auth protocol and lifecycle", () => {
 		await closeConvex();
 		document.body.replaceChildren();
 		vi.unstubAllGlobals();
+		vi.useRealTimers();
 	});
 
 	it("authenticates from server initialState before queries and ignores transient session null", async () => {
@@ -398,6 +422,94 @@ describe("admin layout Convex auth protocol and lifecycle", () => {
 		});
 		unsubscribeNavigation();
 		unsubscribeInitial?.();
+	});
+
+	it("signs in before the page's first query when the server renews an expired token", async () => {
+		const refresh = deferred<void>();
+		navigationHarness.invalidateAll.mockReturnValue(refresh.promise);
+		const harness = mountReturnVisit({ status: "unauthenticated" });
+		await vi.waitFor(() => expect(navigationHarness.invalidateAll).toHaveBeenCalledOnce());
+		await vi.waitFor(() => expect(sockets[0].readyState).toBe(InMemoryWebSocket.OPEN));
+		expect(pageIsOpen()).toBe(false);
+		expect(authHarness.token).not.toHaveBeenCalled();
+
+		harness.setServerSession(adminSession);
+		await tick();
+		refresh.resolve();
+		await vi.waitFor(() => expect(pageQueries()).toHaveLength(1));
+		expect(authHarness.token).toHaveBeenCalledOnce();
+		const sent = records.map(({ message }) => message);
+		expect(sent.findIndex(authenticatesUser)).toBeGreaterThan(-1);
+		expect(sent.findIndex(authenticatesUser)).toBeLessThan(
+			sent.findIndex((message) => addsQuery(message, "crm:listClients")),
+		);
+	});
+
+	it("signs in again before the page's queries after access is refused and restored", async () => {
+		const harness = mountReturnVisit(adminSession);
+		await vi.waitFor(() => expect(pageQueries()).toHaveLength(1));
+
+		harness.setServerSession({ status: "unauthorized", email: adminSession.email });
+		await vi.waitFor(() => expect(pageIsOpen()).toBe(false));
+
+		const restored = records.length;
+		harness.setServerSession(adminSession);
+		await vi.waitFor(() => expect(pageQueries()).toHaveLength(2));
+		const sent = records.slice(restored).map(({ message }) => message);
+		expect(sent.findIndex(authenticatesUser)).toBeGreaterThan(-1);
+		expect(sent.findIndex(authenticatesUser)).toBeLessThan(
+			sent.findIndex((message) => addsQuery(message, "crm:listClients")),
+		);
+	});
+
+	it("leaves loading, and sends no query, when the token request never answers", async () => {
+		vi.useFakeTimers();
+		authHarness.token.mockReturnValue(new Promise(() => undefined));
+		mountReturnVisit(adminSession);
+		await vi.advanceTimersByTimeAsync(14_900);
+		expect(pageIsOpen()).toBe(true);
+		await vi.advanceTimersByTimeAsync(200);
+		expect(pageIsOpen()).toBe(false);
+		expect(document.body.textContent).toContain("could not verify your session");
+		expect(pageQueries()).toHaveLength(0);
+	});
+
+	it("does not mistake a very slow first query for a failed sign-in", async () => {
+		vi.useFakeTimers();
+		const token = deferred<{ data: { token: string } }>();
+		authHarness.token.mockReturnValueOnce(token.promise);
+		mountReturnVisit(adminSession);
+		await vi.advanceTimersByTimeAsync(100);
+		expect(sockets[0].readyState).toBe(InMemoryWebSocket.OPEN);
+		token.resolve({ data: { token: makeToken(1) } });
+		await vi.advanceTimersByTimeAsync(20_000);
+		expect(pageQueries()).toHaveLength(1);
+		expect(pageIsOpen()).toBe(true);
+		expect(document.querySelector(".admin-session-recovery")).toBeNull();
+	});
+
+	it("keeps a signed-in page open through a long connection drop", async () => {
+		vi.useFakeTimers();
+		mountReturnVisit(adminSession);
+		await vi.advanceTimersByTimeAsync(100);
+		confirmUser(sockets[0], 0, 1, true);
+		await vi.advanceTimersByTimeAsync(100);
+		expect(pageIsOpen()).toBe(true);
+
+		vi.stubGlobal(
+			"WebSocket",
+			class {
+				onclose: ((event: { code: number; reason: string }) => void) | null = null;
+				constructor() {
+					queueMicrotask(() => this.onclose?.({ code: 1006, reason: "offline" }));
+				}
+				close() {}
+			},
+		);
+		sockets[0].close(1006, "offline");
+		await vi.advanceTimersByTimeAsync(60_000);
+		expect(pageIsOpen()).toBe(true);
+		expect(document.querySelector(".admin-session-recovery")).toBeNull();
 	});
 
 	it("renews an expiring Convex JWT through Better Auth instead of rereading the cookie", async () => {
