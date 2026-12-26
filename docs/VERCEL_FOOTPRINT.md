@@ -28,6 +28,13 @@ and `VERCEL_FORCE_BUILD=1` remain eligible to build. Repeated historical
 production SHAs also include explicit CLI redeploys; do not suppress empty-diff
 redeploys, which can be needed after environment or configuration changes.
 
+December 26 follow-up: `git.deploymentEnabled` in `vercel.json` stops automatic
+deployments for every branch except `main`, so pull requests no longer get a
+preview. Previews had used 79 of 98 deployments in 24 hours, and the free plan's
+limit of 100 a day then refused production builds. A branch keeps building
+previews until it contains this setting. To preview one branch on purpose, run
+`vercel deploy` from it.
+
 ## Public HTML caching
 
 `src/lib/server/publicPageCache.ts` permits Vercel CDN caching for 60 seconds on
