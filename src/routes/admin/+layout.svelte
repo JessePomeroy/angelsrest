@@ -154,10 +154,12 @@ async function signOutOfRecovery() {
 //
 // The fix here: call the lower-level `setupAuth` primitive directly,
 // driven by `data.adminSession.status` from `+layout.server.ts` instead
-// of the flickery session subscription. `+layout.server.ts` re-runs on
-// every navigation and re-validates the cookie via Convex's
-// `adminAuth.whoami`, so the value stays stable across SPA nav (no
-// transient nulls). `fetchAccessToken` asks Better Auth to mint a fresh
+// of the flickery session subscription. That load checks the cookie when
+// the admin is opened or reloaded and on `invalidateAll()`. SvelteKit
+// keeps its result while moving between admin pages, so the value stays
+// stable across SPA nav (no transient nulls). It is not a fresh check on
+// each page: the Convex functions that read or change admin data check
+// their own caller. `fetchAccessToken` asks Better Auth to mint a fresh
 // short-lived Convex JWT from the longer-lived session whenever Convex
 // refreshes its token.
 //
