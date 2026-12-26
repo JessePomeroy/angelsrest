@@ -7,6 +7,11 @@ import { chromium } from "@playwright/test";
 export async function captureHandbookPage(page, outputDirectory, key) {
 	if (!/^[a-z0-9][a-z0-9-]*$/.test(key)) throw new Error("Use a stable lowercase screen key");
 	await page.evaluate(() => document.fonts.ready);
+	if (await page.locator(".jelly-nav.resting").count()) {
+		// At rest a worker draws the navigation icons; a resize brings the page's own SVGs back.
+		await page.evaluate(() => window.dispatchEvent(new Event("resize")));
+		await page.locator(".jelly-nav:not(.resting)").waitFor({ state: "attached" });
+	}
 	const snapshot = await page.evaluate(() => {
 		const decorativeAssets = [];
 		const escapeHtml = (value) =>
@@ -199,8 +204,13 @@ export async function captureHandbookPage(page, outputDirectory, key) {
 				if (node.matches(".grain-canvas[aria-hidden='true']")) {
 					// The site's resize handler redraws its decorative WebGL buffer synchronously.
 					window.dispatchEvent(new Event("resize"));
+					// A canvas drawn by a worker cannot be exported directly, only copied.
+					const copy = document.createElement("canvas");
+					copy.width = Math.round(node.clientWidth * window.devicePixelRatio);
+					copy.height = Math.round(node.clientHeight * window.devicePixelRatio);
+					copy.getContext("2d").drawImage(node, 0, 0, copy.width, copy.height);
 					const assetKey = `grain-${decorativeAssets.length}`;
-					decorativeAssets.push({ key: assetKey, dataUrl: node.toDataURL("image/png") });
+					decorativeAssets.push({ key: assetKey, dataUrl: copy.toDataURL("image/png") });
 					limitations.push({
 						element: name,
 						reason:

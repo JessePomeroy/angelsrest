@@ -45,7 +45,6 @@
 		"@sveltejs/kit": "^2.70.4",
 		"@sveltejs/vite-plugin-svelte": "^6.2.4",
 		"@types/node": "^25.6.0",
-		"@types/three": "^0.185.4",
 		"convex-test": "^0.0.52",
 		"husky": "^9.1.7",
 		"jsdom": "^29.1.1",
@@ -55,11 +54,11 @@
 		"svelte-check": "^4.4.6",
 		"tsx": "^4.22.4",
 		"typescript": "^5.9.3",
-		"vite": "^7.3.7",
+		"vite": "^7.3.8",
 		"vitest": "^4.1.12"
 	},
 	"dependencies": {
-		"@convex-dev/better-auth": "^0.12.7",
+		"@convex-dev/better-auth": "^0.13.1",
 		"@jessepomeroy/admin": "7.0.0",
 		"@jessepomeroy/gallery-delivery": "workspace:^",
 		"@jessepomeroy/print-catalog": "workspace:^",
@@ -68,7 +67,7 @@
 		"@sentry/node": "^10.62.0",
 		"@sentry/sveltekit": "^10.62.0",
 		"@vercel/analytics": "^1.6.1",
-		"better-auth": "1.6.34",
+		"better-auth": "1.7.31",
 		"convex": "^1.49.0",
 		"convex-svelte": "^0.14.0",
 		"image-dimensions": "2.5.1",
@@ -77,8 +76,7 @@
 		"sharp": "^0.35.5",
 		"stripe": "20.3.1",
 		"supports-color": "^10.2.2",
-		"svelte-dnd-action": "^0.9.69",
-		"three": "^0.185.1"
+		"svelte-dnd-action": "^0.9.69"
 	},
 	"lint-staged": {
 		"!(packages/crm-api/convex/_generated/**)*.{js,ts}": [
@@ -104,7 +102,7 @@
 			"nanoid@<3.3.18": "3.3.18",
 			"vite>esbuild": "0.28.1",
 			"devalue@<5.9.4": "5.9.4",
-			"better-auth@1.6.34>react-dom": "-",
+			"better-auth@1.7.31>react-dom": "-",
 			"launch-editor@<2.14.2": "2.14.2",
 			"shell-quote@<1.11.0": "1.11.0",
 			"@vercel/nft>glob": "14.0.3",

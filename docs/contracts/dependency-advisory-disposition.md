@@ -1,6 +1,7 @@
 # Dependency advisory disposition
 
-Reviewed on November 6, 2026 for Angels Rest and the shared Admin package.
+Reviewed on November 6, 2026 for Angels Rest and the shared Admin package; the
+Better Auth entries were reviewed again on December 24, 2026.
 This is source and installed-dependency evidence, not a live deployment
 attestation or permission to dismiss repository alerts. Recheck it when enabling
 auth plugins, changing adapters, adding enhanced forms, or accepting new build
@@ -44,27 +45,25 @@ dependency and does not instantiate an auth server. The relevant build entry
 points are each repository's Svelte/Vite configuration and the installed Svelte
 plugin's `src/utils/options.js` configuration merge.
 
-Both repositories retain Better Auth 1.6.34. The installed Convex component
-`@convex-dev/better-auth` 0.12.7 requires `better-auth >=1.6.11 <1.7.0`; the listed
-advisory fixes are outside that range. A supported adapter/auth upgrade needs
-its own compatibility and auth/session verification. Do not bypass the peer
-constraint or enable an affected plugin under this disposition.
+On December 24, 2026 the Hub moved to Better Auth 1.7.31 and
+`@convex-dev/better-auth` 0.13.1, which requires `better-auth >=1.7.25 <1.8.0`.
+That includes the published fixes for the Better Auth advisories above and for
+[unverified phone numbers](https://github.com/better-auth/better-auth/security/advisories/GHSA-q747-mqgr-4gh7),
+whose phone number plugin the Hub does not enable either. The shared Admin package
+keeps 1.6.34 as a development dependency. Do not enable an affected plugin on the
+strength of this upgrade alone.
 
-A supported newer component exists: 0.13.0 requires Better Auth
-`>=1.7.16 <1.8.0`. Its [official upgrade guide](https://github.com/convex/better-auth/blob/v0.13.0/docs/content/docs/upgrading/from-0-12.mdx)
-and [changelog](https://github.com/convex/better-auth/blob/v0.13.0/CHANGELOG.md)
-describe breaking endpoint, adapter, schema and session changes. This is a
-concrete follow-up candidate, rather than evidence that no upgrade path exists.
-Keep that coordinated migration separate from this framework patch. The same
-changelog identifies the compatible 0.12.7 component security patch now selected
-by the Hub, with unchanged Better Auth peers and component schema/generated
-bindings:
+What the upgrade changes for the Hub:
 
-The component update's package-manager resolution also moves `better-call`'s
-`@better-fetch/fetch` edge from 1.3.1 to the already-locked 1.3.3 within its declared
-range. Both password and Google callback flows and the existing auth/session/HTTP
-regressions are checked with that resolution; it is not represented as an
-adapter-only lock change.
+- `auth.api.refreshToken` takes the saved account's own id instead of the provider
+  name. `gmailAuthLink.ts` looks up the linked Google account first.
+- The component drops three unused OpenID provider tables from its schema and adds
+  optional columns to the two-factor and signing-key tables. No existing row needs
+  a migration. Convex keeps the documents of a dropped table.
+- Two account rows with the same provider and provider account id are now rejected
+  at sign-in. Check the shared deployment for such duplicates before deploying.
+
+The earlier 0.12.7 component patch addressed two component advisories:
 
 - [Request-origin poisoning](https://github.com/convex/better-auth/security/advisories/GHSA-9qq3-v9g3-cxhw)
   requires self-hosted Convex without the relevant header normalization, matching

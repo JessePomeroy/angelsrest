@@ -1,16 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const sentry = vi.hoisted(() => ({
-	captureException: vi.fn(),
-	addBreadcrumb: vi.fn(),
-	setTag: vi.fn(),
-	setExtra: vi.fn(),
-	setContext: vi.fn(),
+const reporting = vi.hoisted(() => ({
+	reportError: vi.fn(),
+	addReportBreadcrumb: vi.fn(),
 }));
-vi.mock("@sentry/node", () => ({
-	...sentry,
-	withScope: (callback: (scope: typeof sentry) => void) => callback(sentry),
-}));
+vi.mock("$lib/server/errorReporting", () => reporting);
 
 import { logStructured, timed } from "../server/logger";
 
@@ -42,13 +36,13 @@ describe("structured logging", () => {
 			durationMs: 42,
 			itemCount: 3,
 		});
-		expect(sentry.addBreadcrumb).toHaveBeenCalledExactlyOnceWith({
+		expect(reporting.addReportBreadcrumb).toHaveBeenCalledExactlyOnceWith({
 			category: "order_create",
 			message: "order.created",
 			level: "info",
 			data: payload,
 		});
-		expect(sentry.captureException).not.toHaveBeenCalled();
+		expect(reporting.reportError).not.toHaveBeenCalled();
 	});
 
 	it.each([
@@ -63,13 +57,13 @@ describe("structured logging", () => {
 		}
 		const payload = JSON.parse(vi.mocked(console[method]).mock.calls[0][0]);
 		expect(payload).toEqual({ ts: expect.any(String), level: level ?? "info", event: "noop" });
-		expect(sentry.addBreadcrumb).toHaveBeenCalledExactlyOnceWith({
+		expect(reporting.addReportBreadcrumb).toHaveBeenCalledExactlyOnceWith({
 			category: "app",
 			message: "noop",
 			level: breadcrumbLevel,
 			data: payload,
 		});
-		expect(sentry.captureException).not.toHaveBeenCalled();
+		expect(reporting.reportError).not.toHaveBeenCalled();
 	});
 
 	it("forwards exceptions and contextual tags without a breadcrumb", () => {
@@ -79,6 +73,8 @@ describe("structured logging", () => {
 			level: "error",
 			stage: "lumaprints_submit",
 			orderId: "ORD-007",
+			durationMs: 7,
+			meta: { itemCount: 3 },
 			error,
 		});
 		expect(console.error).toHaveBeenCalledOnce();
@@ -86,10 +82,12 @@ describe("structured logging", () => {
 			level: "error",
 			errorMessage: "kapow",
 		});
-		expect(sentry.captureException).toHaveBeenCalledExactlyOnceWith(error);
-		expect(sentry.setTag).toHaveBeenCalledWith("stage", "lumaprints_submit");
-		expect(sentry.setTag).toHaveBeenCalledWith("orderId", "ORD-007");
-		expect(sentry.addBreadcrumb).not.toHaveBeenCalled();
+		expect(reporting.reportError).toHaveBeenCalledExactlyOnceWith(error, {
+			tags: { stage: "lumaprints_submit", orderId: "ORD-007" },
+			extra: { durationMs: 7, event: "fail" },
+			contexts: { meta: { itemCount: 3 } },
+		});
+		expect(reporting.addReportBreadcrumb).not.toHaveBeenCalled();
 	});
 
 	it("returns a timed result and logs its elapsed duration", async () => {
@@ -117,6 +115,6 @@ describe("structured logging", () => {
 			errorMessage: "network down",
 			durationMs: 25,
 		});
-		expect(sentry.captureException).toHaveBeenCalledWith(error);
+		expect(reporting.reportError).toHaveBeenCalledWith(error, expect.anything());
 	});
 });

@@ -9,12 +9,12 @@
  *      in free-text strings.
  *   2. Adds a Sentry breadcrumb so successful steps appear as context
  *      when a later error fires (audit #50a).
- *   3. Forwards `level: "error"` events to `Sentry.captureException`
- *      with the structured fields attached as scope.
+ *   3. Reports `level: "error"` events to Sentry with the structured
+ *      fields attached as tags, extra data and context.
  *
- * Designed to be a no-op for Sentry when the SDK is uninitialized
- * (no PUBLIC_SENTRY_DSN). The Sentry SDK silently drops calls in that
- * case so this module is safe to import from anywhere.
+ * Designed to be a no-op for Sentry when PUBLIC_SENTRY_DSN is not set,
+ * so this module is safe to import from anywhere. Reporting goes through
+ * `$lib/server/errorReporting`, which loads the SDK on the first error.
  *
  * Why a wrapper instead of calling Sentry directly at each call site:
  * - Single source of truth for the field shape, so dashboards in
@@ -29,7 +29,7 @@
  */
 
 import { AsyncLocalStorage } from "node:async_hooks";
-import { addBreadcrumb, captureException, withScope } from "@sentry/node";
+import { addReportBreadcrumb, reportError } from "$lib/server/errorReporting";
 
 const privateIntakeLogs = new AsyncLocalStorage<true>();
 
@@ -71,7 +71,7 @@ export type LogStage =
 export interface StructuredLogEntry {
 	/** Short event name in `noun.verb` form, e.g. `order.created`. */
 	event: string;
-	/** Severity. Errors get forwarded to Sentry.captureException. */
+	/** Severity. Errors get reported to Sentry. */
 	level?: LogLevel;
 	/** Pipeline stage — used as a Sentry tag for dashboard filtering. */
 	stage?: LogStage;
@@ -131,21 +131,22 @@ export function logStructured(input: StructuredLogEntry): void {
 
 	// Sentry routing
 	if (level === "error" && entry.error !== undefined) {
-		withScope((scope) => {
-			if (entry.stage) scope.setTag("stage", entry.stage);
-			if (entry.orderId) scope.setTag("orderId", entry.orderId);
-			if (entry.sessionId) scope.setTag("sessionId", entry.sessionId);
-			if (entry.durationMs !== undefined) {
-				scope.setExtra("durationMs", entry.durationMs);
-			}
-			if (entry.meta) scope.setContext("meta", entry.meta);
-			scope.setExtra("event", entry.event);
-			captureException(entry.error);
+		reportError(entry.error, {
+			tags: {
+				...(entry.stage ? { stage: entry.stage } : {}),
+				...(entry.orderId ? { orderId: entry.orderId } : {}),
+				...(entry.sessionId ? { sessionId: entry.sessionId } : {}),
+			},
+			extra: {
+				...(entry.durationMs !== undefined ? { durationMs: entry.durationMs } : {}),
+				event: entry.event,
+			},
+			...(entry.meta ? { contexts: { meta: entry.meta } } : {}),
 		});
 	} else {
 		// Successful step → breadcrumb so it shows up in the trail of any
 		// later error fired in the same request
-		addBreadcrumb({
+		addReportBreadcrumb({
 			category: entry.stage ?? "app",
 			message: entry.event,
 			level: level === "warn" ? "warning" : "info",

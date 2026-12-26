@@ -1,11 +1,10 @@
 import { afterEach, expect, test, vi } from "vitest";
 
-const sentry = vi.hoisted(() => ({
-	addBreadcrumb: vi.fn(),
-	captureException: vi.fn(),
-	withScope: vi.fn(),
+const reporting = vi.hoisted(() => ({
+	addReportBreadcrumb: vi.fn(),
+	reportError: vi.fn(),
 }));
-vi.mock("@sentry/node", () => sentry);
+vi.mock("$lib/server/errorReporting", () => reporting);
 
 import { logStructured, withPrivateIntakeLogs } from "../logger";
 
@@ -46,6 +45,8 @@ test("private intake drops payloads from console and Sentry without changing sim
 		"stage",
 		"ts",
 	]);
-	expect(sentry.captureException).not.toHaveBeenCalled();
-	expect(JSON.stringify(sentry.addBreadcrumb.mock.calls)).not.toMatch(/private-|buyer@example/);
+	expect(reporting.reportError).not.toHaveBeenCalled();
+	expect(JSON.stringify(reporting.addReportBreadcrumb.mock.calls)).not.toMatch(
+		/private-|buyer@example/,
+	);
 });
