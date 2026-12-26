@@ -6,11 +6,11 @@ import {
 	createGraph,
 	graphDraft,
 	graphRows,
+	insertV1Product,
 	saveGraph,
 	SITE_A,
 	setup,
 	storedCounts,
-	v1Draft,
 } from "../test/catalogProductGraphFixtures";
 import { api } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
@@ -182,17 +182,13 @@ describe("catalog V2 publication lifecycle", () => {
 		async (operation) => {
 			const fixture = await setup(modules);
 			const slug = `legacy-${operation.toLowerCase()}`;
-			const legacy = await fixture.adminA.mutation(api.catalogProducts.createDraft, {
-				siteUrl: SITE_A.siteUrl,
-				productKey: slug,
-				draft: v1Draft(slug),
-			});
+			const legacyId = await insertV1Product(fixture, slug);
 			const mutation = operation === "publishDraft"
 				? api.catalogProductGraphs.publishDraft
 				: api.catalogProductGraphs.unpublish;
 			await expect(fixture.adminA.mutation(
 				mutation,
-				await publicationArgs(fixture, legacy.productId),
+				await publicationArgs(fixture, legacyId),
 			)).rejects.toThrow(/not a V2 graph product/i);
 		},
 	);
@@ -370,13 +366,8 @@ describe("catalog V2 publication lifecycle", () => {
 			"unpublished-null",
 			graphDraft("tapestry", fixture, "unpublished-null"),
 		);
-		const v1 = await fixture.adminA.mutation(api.catalogProducts.createDraft, {
-			siteUrl: SITE_A.siteUrl,
-			productKey: "legacy-null",
-			draft: v1Draft("legacy-null"),
-		});
+		await insertV1Product(fixture, "legacy-null");
 		expect(unpublished.productId).toBeTruthy();
-		expect(v1.productId).toBeTruthy();
 		for (const slug of ["missing", " Not Exact ", "unpublished-null", "legacy-null"]) {
 			expect(await fixture.t.query(api.catalogProductGraphs.getPublishedBySlug, {
 				siteUrl: SITE_A.siteUrl,
