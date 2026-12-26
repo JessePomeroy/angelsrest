@@ -48,7 +48,7 @@
 	},
 	"devDependencies": {
 		"convex": "^1.49.0",
-		"typescript": "^5.9.3"
+		"typescript": "^6.0.3"
 	},
 	"publishConfig": {
 		"registry": "https://npm.pkg.github.com"
