@@ -1,5 +1,25 @@
 # @jessepomeroy/crm-api
 
+## 8.0.0
+
+### Major Changes
+
+- b3f33bd: Remove the first-generation single-print catalogue API. No current host, shared admin release or client site calls it, and on 2026-12-25 production and staging held no V1 product or revision rows.
+  
+  Removed functions, all replaced by the function of the same name in `catalogProductGraphs`:
+  
+  - `catalogProducts.createDraft`, `saveDraft`, `discardDraft`, `getEditorState`, `listForEditor` and `remove`.
+  
+  Admin 7 dropped its V1 editor. Admin 3.41.6 (archived Reflecting Pool) still contains it, but always picks `catalogProductGraphs` first.
+  
+  There is no schema change. The `catalogProducts` tables are still the V2 store, and V2 functions still refuse any row without `graphVersion: 2`.
+
+### Patch Changes
+
+- ec26cfb: Move the shared login server to Better Auth 1.7 and refresh the linked Google account
+  by its own id, which 1.7 requires. The generated API is unchanged; deploying the shared
+  Convex backend remains a separate step.
+
 ## 7.0.1
 
 ### Patch Changes
