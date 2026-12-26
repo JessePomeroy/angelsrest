@@ -125,19 +125,4 @@ export function createConvexShop(dependencies: ConvexShopDependencies = {}) {
 	};
 }
 
-export async function readConvexShopRuntimeSentinel(dependencies: ConvexShopDependencies = {}) {
-	const reader = dependencies.createReader ?? createConvexShopReader;
-	const published = await readWithDeadline(dependencies, (signal) =>
-		reader().listPublished(signal),
-	);
-	const index = adaptConvexIndex(published);
-	return {
-		outcome: "healthy" as const,
-		publishedProductCount: published.length,
-		productIndexCount: index.products.length,
-		printSetIndexCount: index.printSets.length,
-		collectionIndexCount: 0,
-	};
-}
-
 export const convexShop = createConvexShop();

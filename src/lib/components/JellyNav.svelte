@@ -91,6 +91,9 @@ function close(restoreFocus = false) {
 	if (restoreFocus) trigger?.focus();
 }
 
+// Above the open cart. Browsers without popovers play the droplet beneath it instead.
+function showOnTop(node: HTMLElement) { node.showPopover?.(); }
+
 function savePosition() {
 	try {
 		localStorage.setItem(POSITION_KEY, JSON.stringify({
@@ -258,15 +261,15 @@ onMount(() => {
 	let lastWake = 0;
 	let lensTimer: ReturnType<typeof setTimeout> | undefined;
 	let absorbedAt = -10000;
-	let delivery: { origin: Point; start: number; absorbed?: boolean; complete: () => void } | null = null;
-	const unregisterFeedback = registerCartFeedback((origin, complete) => {
+	let delivery: { origin: Point; start: number } | null = null;
+	const unregisterFeedback = registerCartFeedback((origin) => {
 		prepareSurface();
-		delivery?.complete();
 		close();
 		flight = null;
 		flying = false;
-		delivery = { origin: { x: origin.x - viewport.left, y: origin.y - viewport.top }, start: performance.now(), complete };
-		cartDrop = { ...delivery.origin, scale: 1 };
+		delivery = { origin: { x: origin.x - viewport.left, y: origin.y - viewport.top }, start: performance.now() };
+		// The next frame adds the droplet: only a node newer than the cart's dialog draws above it.
+		cartDrop = null;
 		requestFrame();
 	});
 	function clearDetails() {
@@ -274,9 +277,7 @@ onMount(() => {
 		wake = [];
 		lensVisible = false;
 		cartDrop = null;
-		const pending = delivery;
 		delivery = null;
-		pending?.complete();
 	}
 	const themeObserver = new MutationObserver(() => {
 		dark = document.documentElement.classList.contains("dark");
@@ -347,13 +348,9 @@ onMount(() => {
 				scale: 1 - Math.max(0, (progress - 0.75) / 0.25) * 0.85,
 			};
 			if (progress === 1) {
-				if (!delivery.absorbed) { absorbedAt = time; delivery.absorbed = true; }
+				absorbedAt = time;
 				cartDrop = null;
-			}
-			if (time - delivery.start >= 1000) {
-				const complete = delivery.complete;
 				delivery = null;
-				complete();
 			}
 		}
 		absorption = Math.max(0, 1 - (time - absorbedAt) / 650);
@@ -494,7 +491,7 @@ onMount(() => {
 	<canvas bind:this={lensCanvas} class="photo-lens" class:visible={lensVisible} width="160" height="160" aria-hidden="true"
 		style:transform={`translate3d(${frame.center.x - 40}px, ${frame.center.y - 40}px, 0)`}></canvas>
 	{#if cartDrop}
-		<span class="cart-droplet" aria-hidden="true" style:transform={`translate3d(${cartDrop.x - 9}px, ${cartDrop.y - 9}px, 0) scale(${cartDrop.scale})`}></span>
+		<span use:showOnTop popover="manual" class="cart-droplet" aria-hidden="true" style:transform={`translate3d(${cartDrop.x + viewport.left - 9}px, ${cartDrop.y + viewport.top - 9}px, 0) scale(${cartDrop.scale})`}></span>
 	{/if}
 	{#if absorption > 0}
 		<span class="absorption-ring" aria-hidden="true" style:opacity={absorption * 0.45}
@@ -576,7 +573,7 @@ onMount(() => {
 	:global(.dark) .frost { background: rgb(24 32 34 / 60%); }
 	.wake-ring, .absorption-ring { position: absolute; left: 0; top: 0; width: 60px; height: 60px; border-radius: 50%; border: 1px solid rgb(100 134 149 / 70%); box-shadow: 0 1px 2px rgb(255 255 255 / 65%); pointer-events: none; }
 	.absorption-ring { width: 68px; height: 68px; }
-	.cart-droplet { position: absolute; left: 0; top: 0; width: 18px; height: 18px; border-radius: 50%; background: radial-gradient(circle at 28% 22%, white, rgb(222 240 246 / 65%) 28%, rgb(138 171 183 / 55%) 70%, rgb(255 255 255 / 80%)); box-shadow: inset -1px -1px 3px rgb(68 105 119 / 40%), 0 2px 5px rgb(40 70 80 / 15%); pointer-events: none; }
+	.cart-droplet { position: fixed; inset: 0 auto auto 0; width: 18px; height: 18px; border-radius: 50%; background: radial-gradient(circle at 28% 22%, white, rgb(222 240 246 / 65%) 28%, rgb(138 171 183 / 55%) 70%, rgb(255 255 255 / 80%)); box-shadow: inset -1px -1px 3px rgb(68 105 119 / 40%), 0 2px 5px rgb(40 70 80 / 15%); pointer-events: none; }
 	.photo-lens { position: absolute; left: 0; top: 0; width: 80px; height: 80px; border-radius: 50%; opacity: 0; transition: opacity 600ms ease; pointer-events: none; mask-image: radial-gradient(circle, black 45%, transparent 70%); }
 	.photo-lens.visible { opacity: .5; visibility: visible; }
 	.dragging .photo-lens, .flying .photo-lens, .expanded .photo-lens { opacity: 0; transition: none; }

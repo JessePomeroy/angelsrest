@@ -13,7 +13,7 @@ Coordinated rollout is in progress. Shared Admin PR #246 and CMS Worker PR #116 
 ## Host wiring
 
 - Configure `api.catalogPrivateAssets.listForCleanup`, `listExpiredUploadsForCleanup`, and `requestDeletion`.
-- Configure optional `catalogProducts.remove`, `catalogProductGraphs.remove` and `inquiries.remove` references as supported by the host.
+- Configure optional `catalogProductGraphs.remove` and `inquiries.remove` references as supported by the host.
 - Mount `createCatalogPrivateDeleteHandler()` at `/api/admin/catalog-private-assets/delete`, using the existing site-admin verifier and fresh authenticated Convex transport. Queen Worm additionally wraps it with `withSiteAdmin`.
 - Set `editor.products.privateAssetDeleteEndpoint` and `mediaDeleteEndpoint`. Supply `portfolioEditor.requestDeletion` and mount the existing `createCmsMediaDeleteHandler()` at `/api/admin/media/delete`.
 - Reuse the host's own `cmsMediaWorkerUrl`, `cmsMediaTenantSecret`, `cmsMediaConvexSiteUrl`, and `cmsMediaDeletionCompletionSecret`. Keep these server-only. Existing tenant credential separation remains mandatory.
