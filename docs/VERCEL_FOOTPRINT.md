@@ -28,6 +28,17 @@ and `VERCEL_FORCE_BUILD=1` remain eligible to build. Repeated historical
 production SHAs also include explicit CLI redeploys; do not suppress empty-diff
 redeploys, which can be needed after environment or configuration changes.
 
+December 26 follow-up: `git.deploymentEnabled` in `vercel.json` limits automatic
+deployments to `main` and `automation/adopt-admin-*`. Other pull requests no
+longer get a preview. Previews had used 79 of 98 deployments in 24 hours, and the
+free plan's limit of 100 a day then refused production builds.
+
+Admin adoption branches keep theirs because `scripts/observe-release.mjs` accepts
+only a deployment that Vercel built from GitHub; one made with `vercel deploy` is
+refused. An adoption branch must keep that name prefix. A branch keeps building
+previews until it contains this setting. To look at any other branch, run
+`vercel deploy` from it.
+
 ## Public HTML caching
 
 `src/lib/server/publicPageCache.ts` permits Vercel CDN caching for 60 seconds on
