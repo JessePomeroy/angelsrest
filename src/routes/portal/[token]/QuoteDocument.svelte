@@ -28,11 +28,11 @@ let { document: doc, client, used, status, loading, onAccept, onDecline }: Props
 </div>
 
 <div class="doc-body">
-	{#each doc.packages as pkg, i (pkg.name ?? i)}
+	{#each doc.packages as pkg, i (i)}
 		<div class="package-card">
 			<div class="package-header"><h3 class="package-name">{pkg.name}</h3><span class="package-price">{formatCents(pkg.price)}</span></div>
 			{#if pkg.description}<p class="package-desc">{pkg.description}</p>{/if}
-			{#if pkg.included?.length}<ul class="package-included">{#each pkg.included as item (item)}<li>{item}</li>{/each}</ul>{/if}
+			{#if pkg.included?.length}<ul class="package-included">{#each pkg.included as item, i (i)}<li>{item}</li>{/each}</ul>{/if}
 		</div>
 	{/each}
 	<div class="total-row"><span class="total-label">Total</span><span class="total-amount">{formatCents(getQuoteTotal(doc.packages))}</span></div>

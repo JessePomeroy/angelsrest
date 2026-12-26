@@ -147,7 +147,7 @@ function handleV1AddToCart(event: MouseEvent) {
 
 					{#if data.product.images.length > 1}
 						<div class="thumbnails">
-							{#each data.product.images.slice(1) as image, i (image.full ?? i)}
+							{#each data.product.images.slice(1) as image, i (`${i}:${image.full}`)}
 								<button
 									class="thumbnail-button"
 									data-magnetic-item

@@ -21,7 +21,7 @@ let { post }: { post: BlogPostDetail } = $props();
     <!-- Categories -->
     {#if post.categories && post.categories.length > 0}
       <div class="categories">
-        {#each post.categories as category (category.title)}
+        {#each post.categories as category, i (i)}
           <span class="category">
             {category.title}
           </span>
