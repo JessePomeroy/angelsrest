@@ -65,7 +65,7 @@ const appHandle: Handle = async ({ event, resolve }) => {
 
 	const secured = addSecurityHeaders(response, event.url.pathname);
 	if (staging) secured.headers.set("X-Robots-Tag", "noindex, nofollow, noarchive");
-	applyPublicPageCache(event, secured);
+	await applyPublicPageCache(event, secured);
 	if (
 		event.url.searchParams.has("draftPreview") ||
 		event.url.pathname.startsWith("/api/admin/draft-preview/")

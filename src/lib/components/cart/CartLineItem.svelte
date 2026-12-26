@@ -16,6 +16,7 @@ import { MinusIcon, PlusIcon } from "@lucide/svelte";
 import { type CartItem, MAX_QUANTITY_PER_LINE } from "$lib/shop/cart";
 import { getFrame, V2_FRAME_OPTIONS } from "@jessepomeroy/print-catalog";
 import { cart } from "$lib/shop/cart.svelte";
+import { cartThumbnail } from "$lib/shop/cartThumbnail";
 import { formatCents } from "$lib/utils/format";
 
 interface Props {
@@ -54,6 +55,15 @@ function remove() {
 	onRemoved?.();
 }
 
+let failedImageUrl = $state<string>();
+const thumbnail = $derived(
+	item.imageUrl === failedImageUrl ? null : cartThumbnail(item.imageUrl),
+);
+// Matches the .thumbnail widths below; pictures are drawn at the full box width.
+const thumbnailSizes = $derived(
+	variant === "page" ? "(min-width: 48rem) 96px, 80px" : "64px",
+);
+
 const extraImageCount = $derived(
 	item.type === "set" && item.imageUrls ? item.imageUrls.length - 1 : 0,
 );
@@ -67,12 +77,18 @@ const extraImageCount = $derived(
     class="thumbnail"
   >
     {#if item.imageUrl}
-      <img
-        src={item.imageUrl}
-        alt={item.title}
-        loading="lazy"
-        class="product-image"
-      />
+      <!-- A new element per source: Safari refetches for each attribute changed on an existing one. -->
+      {#key thumbnail?.src}
+        <img
+          sizes={thumbnail ? thumbnailSizes : undefined}
+          srcset={thumbnail?.srcset}
+          src={thumbnail?.src ?? item.imageUrl}
+          alt={item.title}
+          loading="lazy"
+          onerror={() => (failedImageUrl = item.imageUrl)}
+          class="product-image"
+        />
+      {/key}
     {/if}
     {#if extraImageCount > 0}
       <span

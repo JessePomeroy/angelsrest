@@ -7,12 +7,17 @@ import { api } from "./_generated/api";
 import { gmailScopes } from "./helpers/gmail/policy";
 import schema from "./schema";
 
-const mocks = vi.hoisted(() => ({ refresh: vi.fn(), install: vi.fn(), verified: true }));
+const mocks = vi.hoisted(() => ({
+	accounts: vi.fn(),
+	refresh: vi.fn(),
+	install: vi.fn(),
+	verified: true,
+}));
 vi.mock("./auth", () => ({
 	authComponent: {
 		getAuthUser: async () => ({ email: "owner@example.test", emailVerified: mocks.verified }),
 		getAuth: async () => ({
-			auth: { api: { refreshToken: mocks.refresh } },
+			auth: { api: { listUserAccounts: mocks.accounts, refreshToken: mocks.refresh } },
 			headers: new Headers({ authorization: "Bearer synthetic-session" }),
 		}),
 	},
@@ -40,6 +45,10 @@ const modules = import.meta.glob("./**/*.ts");
 beforeEach(() => {
 	vi.clearAllMocks();
 	mocks.verified = true;
+	mocks.accounts.mockResolvedValue([
+		{ id: "password-row", providerId: "credential" },
+		{ id: "google-row", providerId: "google" },
+	]);
 	vi.stubGlobal(
 		"fetch",
 		vi.fn(() => {
@@ -87,7 +96,7 @@ test.each([
 		accessToken: "synthetic-access",
 		refreshToken: "synthetic-refresh",
 	});
-	expect(mocks.refresh.mock.calls[0][0].body).toEqual({ providerId: "google" });
+	expect(mocks.refresh.mock.calls[0][0].body).toEqual({ accountId: "google-row" });
 });
 test.each([
 	gmailScopes.slice(0, 1).join(","),
@@ -109,6 +118,15 @@ test("a signed-in foreign tenant cannot capture a linked grant for this site", a
 			.action(api.gmailAuthLink.complete, { siteUrl: s.siteUrl }),
 	).rejects.toThrow();
 	expect(mocks.refresh).not.toHaveBeenCalled();
+});
+test("a sign-in without a linked Google account reports a failure and asks Google for nothing", async () => {
+	const s = await setup();
+	mocks.accounts.mockResolvedValue([{ id: "password-row", providerId: "credential" }]);
+	await expect(
+		s.admin.action(api.gmailAuthLink.complete, { siteUrl: s.siteUrl }),
+	).rejects.toMatchObject({ data: { code: "server_failure", stage: "refresh" } });
+	expect(mocks.refresh).not.toHaveBeenCalled();
+	expect(mocks.install).not.toHaveBeenCalled();
 });
 test("missing offline capability never silently enables a short-lived Gmail connection", async () => {
 	const s = await setup();

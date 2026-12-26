@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-test("bottom navigation is a mobile landmark with route-aware links and usable targets", async ({
+test("bottom navigation is a mobile landmark with route-aware links and usable targets", { tag: "@phone-chrome" }, async ({
 	page,
 	isMobile,
 }) => {

@@ -71,7 +71,7 @@ describe("operator-provisioned client login", () => {
 		const t = await setup();
 		const existing = await t.run(async ctx => {
 			const { internalAdapter } = await createAuth(ctx).$context;
-			const user = await internalAdapter.createUser({ name: "Existing", email: input.email, emailVerified: true });
+			const user = await internalAdapter.createUser({ name: "Existing", email: input.email, emailVerified: true }, { method: "admin" });
 			await internalAdapter.createAccount({ userId: user.id, accountId: user.id, providerId: "credential", password: passwordHash });
 			return user;
 		});
@@ -105,7 +105,7 @@ describe("operator-provisioned client login", () => {
 		const t = await setup();
 		await t.run(async ctx => {
 			const { internalAdapter } = await createAuth(ctx).$context;
-			await internalAdapter.createUser({ name: "Unverified", email: input.email, emailVerified: false });
+			await internalAdapter.createUser({ name: "Unverified", email: input.email, emailVerified: false }, { method: "admin" });
 			await ctx.db.insert("platformClients", { name: "Other identity", email: input.email, siteUrl: "other.example", tier: "basic", role: "client", subscriptionStatus: "none", adminEmails: [input.email], adminIdentityIds: [`${issuer}|different-user`] });
 		});
 		await expect(t.withIdentity(owner).mutation(api.platform.createClientWithAdmin, { ...input, passwordHash })).rejects.toThrow("PLATFORM_CLIENT_LOGIN_UNVERIFIED");
