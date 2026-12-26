@@ -1,10 +1,13 @@
 /**
- * Sentry server-side init (audit #50a).
+ * Server startup hook for error reporting (audit #50a).
  *
- * Runs once at server startup. Safe no-op when PUBLIC_SENTRY_DSN is empty —
- * Sentry SDK silently disables capture if `dsn` is falsy, so unconfigured
- * environments (local dev without a Sentry project, CI, fresh forks) keep
- * working without errors.
+ * Runs once at server startup and installs the process-level error handlers.
+ * The Sentry SDK itself loads on the first error; see
+ * `$lib/server/errorReporting`, which also holds the init options. Do not
+ * import `@sentry/node` here: every cold function would pay for it.
+ *
+ * Safe no-op when PUBLIC_SENTRY_DSN is empty, so unconfigured environments
+ * (local dev without a Sentry project, CI, fresh forks) keep working.
  *
  * The DSN is read from PUBLIC_SENTRY_DSN so the same env var works on the
  * client side too. It's not actually a secret — DSNs are designed to ship
@@ -16,29 +19,6 @@
  * project. No code change needed.
  */
 
-import { init } from "@sentry/node";
-import { scrubPrivateCapabilityTelemetry } from "$lib/capabilityPrivacy";
+import { startErrorReporting } from "$lib/server/errorReporting";
 
-// Vercel imports instrumentation before SvelteKit initializes $env/dynamic.
-// Read the public DSN from Node directly; Sentry no-ops when it is absent.
-init({
-	dsn: process.env.PUBLIC_SENTRY_DSN,
-	// Tag every event with which site it came from. Lets a single Sentry
-	// project serve multiple deployments (angelsrest, reflecting-pool,
-	// future per-client deploys) with filterable issue lists.
-	initialScope: {
-		tags: { site: "angelsrest" },
-	},
-	// Error capture only for now. Performance, replays, profiling all off
-	// to keep us comfortably under the 5K events/month free-tier ceiling.
-	tracesSampleRate: 0,
-	// Don't capture PII by default — order webhooks contain customer
-	// emails and addresses. We'll attach scrubbed context manually via
-	// the structured logger when needed.
-	sendDefaultPii: false,
-	// Bearer capabilities live in URL paths and queries. Scrub freshly captured request
-	// data and breadcrumbs retained before a later, unrelated error is emitted.
-	beforeBreadcrumb: scrubPrivateCapabilityTelemetry,
-	beforeSend: scrubPrivateCapabilityTelemetry,
-	beforeSendTransaction: scrubPrivateCapabilityTelemetry,
-});
+startErrorReporting();
