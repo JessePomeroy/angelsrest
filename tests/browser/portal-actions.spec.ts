@@ -162,3 +162,11 @@ test("a stale network failure cannot add an error to the next document", async (
 	await expect(page.locator(".action-banner")).toHaveCount(0);
 	await expect(page.getByRole("button", { name: "Accept Quote", exact: true })).toBeEnabled();
 });
+
+test("a quote with repeated package names and included lines shows every one", async ({ page }) => {
+	await page.goto("/?fixture=portal-css&kind=repeated-quote");
+	await expect(page.getByRole("heading", { name: "Portrait session" })).toHaveCount(2);
+	await expect(page.getByRole("listitem").filter({ hasText: "Signed print" })).toHaveCount(2);
+	await expect(page.locator(".total-amount")).toHaveText("$650.00");
+	await expect(page.getByRole("button", { name: "Accept Quote", exact: true })).toBeEnabled();
+});

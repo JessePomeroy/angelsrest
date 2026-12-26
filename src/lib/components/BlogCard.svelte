@@ -12,7 +12,7 @@ let { post, loading = "lazy" }: { post: BlogPostSummary; loading?: "eager" | "la
   <div class="post-copy">
     {#if post.categories.length > 0}
       <div class="categories">
-        {#each post.categories as category (category.title)}
+        {#each post.categories as category, i (i)}
           <span>{category.title}</span>
         {/each}
       </div>

@@ -87,7 +87,7 @@ function handleAddToCart(event: MouseEvent) {
 		<div class="set-images">
 			{#if data.images.length > 0}
 				<div class="image-columns">
-					{#each data.images as image (image.full ?? image.thumb)}
+					{#each data.images as image, i (`${i}:${image.full ?? image.thumb}`)}
 						<div class="image-cell">
 							<img data-water-lens
 								src={(image as ProductImage).thumb}
