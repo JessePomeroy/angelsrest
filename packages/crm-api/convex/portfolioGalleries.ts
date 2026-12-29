@@ -1,17 +1,19 @@
 import { isPublicSiteOffline } from "./helpers/publicSiteAvailability";
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
-import type { Doc } from "./_generated/dataModel";
+import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, mutation, type MutationCtx, type QueryCtx, query } from "./_generated/server";
 import { requireDocumentSiteAdmin, requireSiteAdmin } from "./authHelpers";
 import {
 	assertExpectedDraft,
 	assertRevisionOwnership,
+	canUpdateDraftInPlace,
 	checksumPortfolioDraft,
 	getPortfolioPlacements,
 	getPortfolioRevision,
 	loadEditorRevision,
 	portfolioDraftFromRevision,
+	portfolioRevisionId,
 	requireReadyPortfolioAssets,
 	requireReadyPortfolioSeoAsset,
 	toEditorRevision,
@@ -45,6 +47,21 @@ async function requirePortfolioEditorUnlocked(ctx: MutationCtx, siteUrl: string)
 	}
 }
 
+function placementIdentity(key: string, assetId: Id<"mediaAssets">) {
+	return `${key}:${assetId}`;
+}
+
+function placementContentChanged(
+	stored: Doc<"portfolioPlacements">,
+	next: Pick<Doc<"portfolioPlacements">, "order" | "altText" | "caption" | "focalPoint">,
+) {
+	return stored.order !== next.order
+		|| stored.altText !== next.altText
+		|| stored.caption !== next.caption
+		|| stored.focalPoint?.x !== next.focalPoint?.x
+		|| stored.focalPoint?.y !== next.focalPoint?.y;
+}
+
 export const saveDraft = mutation({
 	args: {
 		siteUrl: v.string(),
@@ -61,6 +78,7 @@ export const saveDraft = mutation({
 		const now = Date.now();
 		let gallery: Doc<"portfolioGalleries"> | null = null;
 		let retainedRevision: Doc<"portfolioGalleryRevisions"> | null = null;
+		let editableDraft: Doc<"portfolioGalleryRevisions"> | null = null;
 		let retainedPlacements = new Map<string, Doc<"portfolioPlacements">>();
 
 		if (args.galleryId) {
@@ -73,10 +91,11 @@ export const saveDraft = mutation({
 			if (currentDraft) {
 				assertRevisionOwnership(currentDraft, gallery);
 				if (currentDraft.checksum === checksum) {
-					return { galleryId: gallery._id, revisionId: currentDraft._id };
+					return { galleryId: gallery._id, revisionId: portfolioRevisionId(currentDraft) };
 				}
+				if (canUpdateDraftInPlace(gallery, currentDraft)) editableDraft = currentDraft;
 			}
-			assertExpectedDraft(gallery, args.expectedDraftRevisionId);
+			assertExpectedDraft(gallery, currentDraft, args.expectedDraftRevisionId);
 			if (gallery.isPublished && gallery.slug !== args.draft.slug) {
 				throw new Error("Published gallery slug changes require redirect support");
 			}
@@ -86,7 +105,7 @@ export const saveDraft = mutation({
 				assertRevisionOwnership(retainedRevision, gallery);
 				retainedPlacements = new Map(
 					(await getPortfolioPlacements(ctx, retainedRevision._id)).map((placement) => [
-						`${placement.placementKey}:${placement.assetId}`,
+						placementIdentity(placement.placementKey, placement.assetId),
 						placement,
 					]),
 				);
@@ -113,7 +132,16 @@ export const saveDraft = mutation({
 		if (retiredSlug && retiredSlug.galleryId !== gallery?._id) {
 			throw new Error(`Portfolio gallery slug "${args.draft.slug}" is retired`);
 		}
-		await requireReadyPortfolioAssets(ctx, client.siteUrl, args.draft.placements);
+		// A photo already in an editable draft was checked when it was added, and
+		// media deletion refuses photos that a draft uses.
+		await requireReadyPortfolioAssets(
+			ctx,
+			client.siteUrl,
+			editableDraft
+				? args.draft.placements.filter((placement) =>
+					!retainedPlacements.has(placementIdentity(placement.key, placement.assetId)))
+				: args.draft.placements,
+		);
 
 		if (!gallery) {
 			const siteGalleries = await ctx.db
@@ -139,48 +167,68 @@ export const saveDraft = mutation({
 			if (!gallery) throw new Error("Portfolio gallery creation failed");
 		}
 
+		const saved = {
+			title: args.draft.title,
+			description: args.draft.description,
+			slug: args.draft.slug,
+			placementCount: args.draft.placements.length,
+			checksum,
+			createdAt: now,
+			createdBy: actor,
+		};
 		const revisionId = await ctx.db.insert("portfolioGalleryRevisions", {
 			siteUrl: client.siteUrl,
 			galleryId: gallery._id,
 			schemaVersion: 1,
-			title: args.draft.title,
-			description: args.draft.description,
-			slug: args.draft.slug,
+			...saved,
 			seoDescription: retainedRevision?.seoDescription,
 			seoOgImageAssetId: retainedRevision?.seoOgImageAssetId,
 			seoOgSourceAssetRef: retainedRevision?.seoOgSourceAssetRef,
-			placementCount: args.draft.placements.length,
-			checksum,
 			source: "admin",
-			createdAt: now,
-			createdBy: actor,
 		});
+		const storedRevisionId = editableDraft?._id ?? revisionId;
+		await ctx.db.patch(storedRevisionId, editableDraft
+			? { ...saved, latestSaveId: revisionId }
+			: { latestSaveId: revisionId });
+		// An in-place save needs only the new id, so other open editors see a conflict.
+		if (editableDraft) await ctx.db.delete(revisionId);
 		await requireReadyPortfolioSeoAsset(
 			ctx,
 			client.siteUrl,
 			retainedRevision?.seoOgImageAssetId,
 		);
+		const removedPlacements = new Map(editableDraft ? retainedPlacements : []);
 		for (const [order, placement] of args.draft.placements.entries()) {
-			const retained = retainedPlacements.get(`${placement.key}:${placement.assetId}`);
-			await ctx.db.insert("portfolioPlacements", {
-				siteUrl: client.siteUrl,
-				galleryId: gallery._id,
-				revisionId,
-				assetId: placement.assetId,
-				placementKey: placement.key,
+			const identity = placementIdentity(placement.key, placement.assetId);
+			const retained = retainedPlacements.get(identity);
+			const content = {
 				order,
 				altText: placement.altText,
 				caption: placement.caption,
 				focalPoint: placement.focalPoint,
+			};
+			if (editableDraft && retained) {
+				removedPlacements.delete(identity);
+				if (placementContentChanged(retained, content)) await ctx.db.patch(retained._id, content);
+				continue;
+			}
+			await ctx.db.insert("portfolioPlacements", {
+				siteUrl: client.siteUrl,
+				galleryId: gallery._id,
+				revisionId: storedRevisionId,
+				assetId: placement.assetId,
+				placementKey: placement.key,
+				...content,
 				sourceAssetRef: retained?.sourceAssetRef,
 				sourceAltAbsent: retained?.sourceAltAbsent,
 				sourceCropCanonical: retained?.sourceCropCanonical,
 				sourceHotspotCanonical: retained?.sourceHotspotCanonical,
 			});
 		}
+		for (const placement of removedPlacements.values()) await ctx.db.delete(placement._id);
 		await ctx.db.patch(gallery._id, {
 			slug: args.draft.slug,
-			draftRevisionId: revisionId,
+			draftRevisionId: storedRevisionId,
 			updatedAt: now,
 			updatedBy: actor,
 		});
@@ -197,8 +245,8 @@ export const publish = mutation({
 		const gallery = await requireDocumentSiteAdmin(ctx, "portfolioGalleries", args.galleryId, "galleries");
 		assertGalleryActive(gallery);
 		await requirePortfolioEditorUnlocked(ctx, gallery.siteUrl);
-		assertExpectedDraft(gallery, args.draftRevisionId);
-		const revision = await getPortfolioRevision(ctx, args.draftRevisionId);
+		const revision = await getPortfolioRevision(ctx, gallery.draftRevisionId);
+		assertExpectedDraft(gallery, revision, args.draftRevisionId);
 		if (!revision) throw new Error("Portfolio draft revision not found");
 		assertRevisionOwnership(revision, gallery);
 		const placements = await getPortfolioPlacements(ctx, revision._id);
@@ -231,7 +279,7 @@ export const publish = mutation({
 			);
 		}
 		if (gallery.publishedRevisionId === revision._id && gallery.isVisible === true) {
-			return { galleryId: gallery._id, revisionId: revision._id };
+			return { galleryId: gallery._id, revisionId: portfolioRevisionId(revision) };
 		}
 
 		const identity = await ctx.auth.getUserIdentity();
@@ -247,7 +295,7 @@ export const publish = mutation({
 			updatedAt: now,
 			updatedBy: identity.tokenIdentifier,
 		});
-		return { galleryId: gallery._id, revisionId: revision._id };
+		return { galleryId: gallery._id, revisionId: portfolioRevisionId(revision) };
 	},
 });
 
@@ -352,9 +400,10 @@ export const getDraftPreview = query({
 		const gallery = await requireDocumentSiteAdmin(ctx, "portfolioGalleries", galleryId, "galleries");
 		if (gallery.siteUrl !== siteUrl) throw new Error("Gallery not found");
 		assertGalleryActive(gallery);
-		if (gallery.draftRevisionId !== draftRevisionId) throw new Error("Draft changed. Save and open a new preview.");
-		const revision = await getPortfolioRevision(ctx, draftRevisionId);
-		if (!revision) throw new Error("Draft not found");
+		const revision = await getPortfolioRevision(ctx, gallery.draftRevisionId);
+		if (!revision || portfolioRevisionId(revision) !== draftRevisionId) {
+			throw new Error("Draft changed. Save and open a new preview.");
+		}
 		return await loadPublicPortfolioGallery(ctx, gallery, revision);
 	},
 });
@@ -445,7 +494,7 @@ async function loadPublishedNavigation(ctx: QueryCtx, siteUrl: string) {
 			if (placement && (!asset || asset.siteUrl !== siteUrl || asset.status !== "ready" || asset.intent !== "web" || !asset.derivatives?.card)) {
 				throw new Error("Portfolio preview requires a ready web asset from the same site");
 			}
-			return { galleryId: gallery._id, revisionId: revision._id, title, slug: revision.slug, description: revision.description?.trim() || null, placementCount: revision.placementCount,
+			return { galleryId: gallery._id, revisionId: portfolioRevisionId(revision), title, slug: revision.slug, description: revision.description?.trim() || null, placementCount: revision.placementCount,
 				preview: asset ? { assetId: asset.assetId, card: asset.derivatives!.card } : null,
 				cover: asset && placement ? { key: placement.placementKey, assetId: asset.assetId, altText: placement.altText ?? null, caption: placement.caption ?? null, focalPoint: placement.focalPoint ?? null, width: asset.source.width, height: asset.source.height } : null };
 		}));
