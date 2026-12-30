@@ -3,7 +3,8 @@ import { createPhotoRetries } from "./photoRetries";
 
 /** Stands in for the browser's Image: setting `src` is one request, answered a little later. */
 class FakeImage {
-	static answer: (url: string) => boolean = () => false;
+	/** Whether the photo loads. Undefined: no answer ever comes. */
+	static answer: (url: string) => boolean | undefined = () => false;
 	static requests: Array<{ url: string; at: number }> = [];
 	static open = 0;
 	static mostOpen = 0;
@@ -14,9 +15,11 @@ class FakeImage {
 		FakeImage.requests.push({ url, at: performance.now() });
 		FakeImage.mostOpen = Math.max(FakeImage.mostOpen, ++FakeImage.open);
 		setTimeout(() => {
+			const loads = FakeImage.answer(url);
+			if (loads === undefined) return;
 			FakeImage.open--;
 			if (this.cancelled) return;
-			if (FakeImage.answer(url)) this.onload?.();
+			if (loads) this.onload?.();
 			else this.onerror?.();
 		}, 50);
 	}
@@ -106,6 +109,20 @@ test("photos come back once the connection does, and are asked for only once mor
 	await seconds(9);
 	expect(FakeImage.requests.length - before).toBe(40);
 	for (let number = 0; number < 40; number++) {
+		expect(retries.status(`photo-${number}`)).toBeUndefined();
+	}
+	expect(vi.getTimerCount()).toBe(0);
+});
+
+test("requests that never get an answer do not keep the other photos away", async () => {
+	for (let number = 0; number < 18; number++) fail(`photo-${number}`);
+	FakeImage.answer = () => undefined;
+	await seconds(2);
+	expect(FakeImage.requests).toHaveLength(6);
+	FakeImage.answer = () => true;
+	await seconds(32);
+	expect(FakeImage.requests).toHaveLength(18);
+	for (let number = 6; number < 18; number++) {
 		expect(retries.status(`photo-${number}`)).toBeUndefined();
 	}
 	expect(vi.getTimerCount()).toBe(0);

@@ -8,6 +8,8 @@ const WAITS_MS = [1_000, 3_000, 6_000, 12_000, 24_000];
 const TRIES_BEFORE_MESSAGE = 3;
 /** Every request makes the gallery Worker check access again, so few run at the same time. */
 const MAX_LOADING = 6;
+/** A request without an answer keeps running after this, but no longer keeps other photos waiting. */
+const SLOT_MS = 30_000;
 /** The least time between the starts of two rounds for one photo. Doubles with every round. */
 const FIRST_ROUND_GAP_MS = 5_000;
 
@@ -44,6 +46,7 @@ export function createPhotoRetries() {
 	const failed = new Map<string, FailedPhoto>();
 	const shown = new SvelteMap<string, "waiting" | "unavailable">();
 	const loading = new Map<FailedPhoto, HTMLImageElement>();
+	const slots = new Map<FailedPhoto, ReturnType<typeof setTimeout>>();
 	const watched = new Map<Element, FailedPhoto>();
 	const near = new Map<Element, FailedPhoto>();
 	let observer: IntersectionObserver | undefined;
@@ -65,7 +68,7 @@ export function createPhotoRetries() {
 				photo.roundGap *= 2;
 			}
 			if (photo.dueAt > now) wakeAt = Math.min(wakeAt, photo.dueAt, roundAt);
-			else if (loading.size < MAX_LOADING) load(photo);
+			else if (slots.size < MAX_LOADING) load(photo);
 		}
 		if (wakeAt < Number.POSITIVE_INFINITY) timer = setTimeout(run, wakeAt - now);
 	}
@@ -74,6 +77,13 @@ export function createPhotoRetries() {
 		// Safari answers the same <img> with the earlier failure; a new Image always asks again.
 		const image = new Image();
 		loading.set(photo, image);
+		slots.set(
+			photo,
+			setTimeout(() => {
+				slots.delete(photo);
+				run();
+			}, SLOT_MS),
+		);
 		image.onload = async () => {
 			failed.delete(photo.url);
 			shown.delete(photo.url);
@@ -107,7 +117,10 @@ export function createPhotoRetries() {
 	function release(photo: FailedPhoto, image: HTMLImageElement) {
 		image.onload = null;
 		image.onerror = null;
-		if (loading.get(photo) === image) loading.delete(photo);
+		if (loading.get(photo) !== image) return;
+		loading.delete(photo);
+		clearTimeout(slots.get(photo));
+		slots.delete(photo);
 	}
 
 	function updateNear(entries: IntersectionObserverEntry[]) {
