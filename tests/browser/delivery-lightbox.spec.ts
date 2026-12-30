@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
 import { contentSecurityPolicy } from "../../src/lib/config/securityPolicy";
 
 const longName = "2026-09-08_family_portraits_at_the_botanical_gardens_001";
@@ -43,11 +43,17 @@ test.beforeEach(async ({ page }) => {
 			});
 		}
 		if (url.origin === "https://gallery-worker.thinkingofview.workers.dev") {
+			const headers = { "Accept-Ranges": "bytes", "Cache-Control": "private, no-store" };
+			const range = /^bytes=(\d+)-(\d*)$/.exec(request.headers().range ?? "");
+			if (!range) return route.fulfill({ status: 200, contentType: "video/mp4", headers, body: tinyMp4 });
+			// Like the gallery Worker. Safari cannot move within a video without this.
+			const from = Number(range[1]);
+			const to = Math.min(range[2] ? Number(range[2]) : tinyMp4.length - 1, tinyMp4.length - 1);
 			return route.fulfill({
-				status: 200,
+				status: 206,
 				contentType: "video/mp4",
-				headers: { "Accept-Ranges": "bytes", "Cache-Control": "private, no-store" },
-				body: tinyMp4,
+				headers: { ...headers, "Content-Range": `bytes ${from}-${to}/${tinyMp4.length}` },
+				body: tinyMp4.subarray(from, to + 1),
 			});
 		}
 		await route.abort();
@@ -82,32 +88,53 @@ for (const focusPlayer of [true, false]) {
 	});
 }
 
+const position = (page: Page) =>
+	page.locator(".lightbox video").evaluate((player: HTMLVideoElement) => player.currentTime);
+/** Moves the open video and breaks it there, as a lost connection does. */
+async function cutOff(page: Page, at: number) {
+	const video = page.locator(".lightbox video");
+	await expect.poll(() => video.evaluate((player: HTMLVideoElement) => player.readyState)).toBeGreaterThan(0);
+	await video.evaluate((player: HTMLVideoElement, time) => {
+		player.currentTime = time;
+	}, at);
+	await expect.poll(() => position(page)).toBeCloseTo(at);
+	await video.dispatchEvent("error");
+	await expect(page.getByText("video unavailable", { exact: true })).toBeVisible();
+}
+
 for (const way of ["it is opened again", "the connection returns"]) {
 	test(`a video that was cut off continues where it stopped when ${way}`, async ({ page }) => {
 		await page.goto("/?fixture=delivery-downloads&video&filename=ceremony.mp4");
 		const opener = page.getByRole("button", { name: "View item 1 of 4", exact: true });
 		await opener.click();
-		const video = page.locator(".lightbox video");
-		const position = () => video.evaluate((player: HTMLVideoElement) => player.currentTime);
-		await expect.poll(() => video.evaluate((player: HTMLVideoElement) => player.readyState)).toBeGreaterThan(0);
-		await video.evaluate((player: HTMLVideoElement) => {
-			player.currentTime = 0.06;
-			player.dispatchEvent(new Event("error"));
-		});
-		await expect(page.getByText("video unavailable", { exact: true })).toBeVisible();
+		await cutOff(page, 0.06);
 
 		if (way === "it is opened again") {
 			await page.keyboard.press("Escape");
 			await opener.click();
 		} else await page.evaluate(() => window.dispatchEvent(new Event("online")));
 
-		await expect.poll(position).toBeCloseTo(0.06);
+		await expect.poll(() => position(page)).toBeCloseTo(0.06);
 		// Only once: a later visit starts from the beginning.
 		await page.keyboard.press("Escape");
 		await opener.click();
-		await expect.poll(position).toBe(0);
+		await expect.poll(() => position(page)).toBe(0);
 	});
 }
+
+test("a video that fails right where it continued starts from the beginning", async ({ page }) => {
+	await page.goto("/?fixture=delivery-downloads&video&filename=ceremony.mp4");
+	await page.getByRole("button", { name: "View item 1 of 4", exact: true }).click();
+	const back = () => page.evaluate(() => window.dispatchEvent(new Event("online")));
+	await cutOff(page, 0.06);
+	await back();
+	await expect.poll(() => position(page)).toBeCloseTo(0.06);
+	await page.locator(".lightbox video").dispatchEvent("error");
+	await expect(page.getByText("video unavailable", { exact: true })).toBeVisible();
+	await back();
+	await expect(page.locator(".lightbox video")).toBeVisible();
+	await expect.poll(() => position(page)).toBe(0);
+});
 
 for (const scenario of cases) {
 	test(`delivery lightbox controls fit before interaction: ${scenario.name}`, async ({ page }, testInfo) => {

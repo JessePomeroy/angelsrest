@@ -61,6 +61,7 @@ function retryFailedPhotos() {
 let failedVideoId = $state<string>();
 /** Where a video stopped, so that it continues there. */
 let stoppedVideo: { id: string; at: number } | undefined;
+let continuedAt = 0;
 function connectionMayBeBack() {
 	retryFailedPhotos();
 	failedVideoId = undefined;
@@ -186,14 +187,17 @@ function handlePhotoError(event: Event, image: (typeof images)[number]) {
 
 async function markVideoFailed(id: string, video: EventTarget) {
 	const focused = document.activeElement;
-	if (video instanceof HTMLVideoElement && video.currentTime) stoppedVideo = { id, at: video.currentTime };
+	// A video that fails right where it continued starts from the beginning, in case that spot is broken.
+	if (video instanceof HTMLVideoElement && video.currentTime && video.currentTime !== continuedAt)
+		stoppedVideo = { id, at: video.currentTime };
 	failedVideoId = id;
 	await restoreLightboxFocus(focused);
 }
 
 function continueVideo(video: HTMLVideoElement, id: string) {
-	if (stoppedVideo?.id !== id) return;
-	video.currentTime = stoppedVideo.at;
+	continuedAt = stoppedVideo?.id === id ? stoppedVideo.at : 0;
+	if (!continuedAt) return;
+	video.currentTime = continuedAt;
 	stoppedVideo = undefined;
 }
 
