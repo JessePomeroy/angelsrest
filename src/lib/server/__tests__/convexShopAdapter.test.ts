@@ -231,6 +231,14 @@ describe("Convex Shop page-shape adapter", () => {
 		expect(slugs).toEqual(orderedProducts.map(({ slug }) => slug));
 	});
 
+	it("hands each page the size of its photos, so it can keep their space free", () => {
+		const print = adaptConvexProduct(projection("print"));
+		const set = adaptConvexPrintSet(projection("print_set"));
+		const size = expect.objectContaining({ width: 3000, height: 2000 });
+		expect(print?.product.images).toEqual([size]);
+		expect(set?.images).toEqual([size, size]);
+	});
+
 	it("hands the cart image addresses it can shrink", () => {
 		const print = adaptConvexProduct(projection("print"));
 		const set = adaptConvexPrintSet(projection("print_set"));
