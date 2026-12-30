@@ -25,9 +25,10 @@ const unlock: SubmitFunction = ({ cancel }) => {
 	opening = true;
 	unanswered = false;
 	return async ({ result, update }) => {
-		// A dropped connection keeps the form; the default would replace the page.
-		if (result.type === "error") unanswered = true;
-		else await update({ reset: false });
+		// A dropped connection keeps the form; the default would replace the page. A refused
+		// post has none of these types, and the default would say nothing.
+		if (["redirect", "failure", "success"].includes(result.type)) await update({ reset: false });
+		else unanswered = true;
 		opening = false;
 	};
 };

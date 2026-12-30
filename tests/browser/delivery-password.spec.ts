@@ -54,3 +54,13 @@ test("a dropped connection keeps the typed gallery password", async ({ page }) =
 	await gate.open.click();
 	await expect(gate.gallery).toBeVisible();
 });
+
+test("a post the site refuses says so instead of doing nothing", async ({ page }) => {
+	const refused = { message: "Cross-site POST form submissions are forbidden" };
+	const gate = await openGate(page, [refused, unlocked]);
+	await gate.field.fill("synthetic-pass");
+	await gate.open.click();
+	await expect(page.getByRole("alert")).toHaveText("We couldn't check the password. Please try again.");
+	await gate.open.click();
+	await expect(gate.gallery).toBeVisible();
+});
