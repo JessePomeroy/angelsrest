@@ -44,7 +44,7 @@ $effect(() => {
 	favoriteState = createGalleryFavoriteState();
 	thumbnailRetries.clear();
 	previewRetries.clear();
-	failedVideoIds = new Set();
+	failedVideoId = undefined;
 	readyDownload = null;
 	resolvingDownload = false;
 });
@@ -58,7 +58,13 @@ function retryFailedPhotos() {
 	thumbnailRetries.tryAgain();
 	previewRetries.tryAgain();
 }
-let failedVideoIds = $state(new Set<string>());
+let failedVideoId = $state<string>();
+/** Where a video stopped, so that it continues there. */
+let stoppedVideo: { id: string; at: number } | undefined;
+function connectionMayBeBack() {
+	retryFailedPhotos();
+	failedVideoId = undefined;
+}
 let galleryView = $state<"grid" | "list">("grid");
 let galleryItems = $state<HTMLDivElement>();
 const visibleImages = $derived(images.slice(0, collection.visibleCount));
@@ -132,6 +138,7 @@ function photoPreviewUrl(index: number) {
 
 function openLightbox(index: number) {
 	lightboxIntent++;
+	failedVideoId = undefined;
 	lightboxDirection = 1;
 	lightboxIndex = index;
 	requestAnimationFrame(() => {
@@ -153,6 +160,7 @@ async function moveLightbox(direction: -1 | 1) {
 	if (!next || disposed || source !== data || intent !== lightboxIntent || lightboxIndex !== from) return;
 	const focused = document.activeElement;
 	lightboxIntent++;
+	failedVideoId = undefined;
 	lightboxDirection = direction;
 	lightboxIndex = nextIndex;
 	await restoreLightboxFocus(focused);
@@ -176,10 +184,17 @@ function handlePhotoError(event: Event, image: (typeof images)[number]) {
 	} else previewRetries.failed(image.previewUrl);
 }
 
-async function markVideoFailed(imageId: string) {
+async function markVideoFailed(id: string, video: EventTarget) {
 	const focused = document.activeElement;
-	failedVideoIds = new Set(failedVideoIds).add(imageId);
+	if (video instanceof HTMLVideoElement && video.currentTime) stoppedVideo = { id, at: video.currentTime };
+	failedVideoId = id;
 	await restoreLightboxFocus(focused);
+}
+
+function continueVideo(video: HTMLVideoElement, id: string) {
+	if (stoppedVideo?.id !== id) return;
+	video.currentTime = stoppedVideo.at;
+	stoppedVideo = undefined;
 }
 
 function handleKeydown(e: KeyboardEvent) {
@@ -288,8 +303,8 @@ let favoriteCount = $derived(
 );
 </script>
 
-<svelte:window onpagehide={previews.clear} ononline={retryFailedPhotos} />
-<svelte:document onvisibilitychange={retryFailedPhotos} />
+<svelte:window onpagehide={previews.clear} ononline={connectionMayBeBack} />
+<svelte:document onvisibilitychange={connectionMayBeBack} />
 
 {#snippet failedThumbnail(image: (typeof images)[number])}
 	{@const unavailable = thumbnailRetries.status(image.thumbUrl) === "unavailable"}
@@ -511,7 +526,7 @@ let favoriteCount = $derived(
 	>
 		<div class="lightbox-content">
 			{#if images[lightboxIndex].isVideo}
-				{#if !failedVideoIds.has(images[lightboxIndex]._id)}
+				{#if failedVideoId !== images[lightboxIndex]._id}
 					<!-- svelte-ignore a11y_media_has_caption -->
 					<video
 						src={images[lightboxIndex].previewUrl}
@@ -519,7 +534,8 @@ let favoriteCount = $derived(
 						playsinline
 						preload="metadata"
 						aria-label={"Video preview: " + images[lightboxIndex].filename}
-						onerror={() => void markVideoFailed(images[lightboxIndex]._id)}
+						onloadedmetadata={(event) => continueVideo(event.currentTarget, images[lightboxIndex]._id)}
+						onerror={(event) => void markVideoFailed(images[lightboxIndex]._id, event.currentTarget)}
 					></video>
 				{:else}
 					<div class="lightbox-file"><span>video unavailable</span></div>

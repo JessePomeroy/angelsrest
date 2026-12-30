@@ -82,6 +82,33 @@ for (const focusPlayer of [true, false]) {
 	});
 }
 
+for (const way of ["it is opened again", "the connection returns"]) {
+	test(`a video that was cut off continues where it stopped when ${way}`, async ({ page }) => {
+		await page.goto("/?fixture=delivery-downloads&video&filename=ceremony.mp4");
+		const opener = page.getByRole("button", { name: "View item 1 of 4", exact: true });
+		await opener.click();
+		const video = page.locator(".lightbox video");
+		const position = () => video.evaluate((player: HTMLVideoElement) => player.currentTime);
+		await expect.poll(() => video.evaluate((player: HTMLVideoElement) => player.readyState)).toBeGreaterThan(0);
+		await video.evaluate((player: HTMLVideoElement) => {
+			player.currentTime = 0.06;
+			player.dispatchEvent(new Event("error"));
+		});
+		await expect(page.getByText("video unavailable", { exact: true })).toBeVisible();
+
+		if (way === "it is opened again") {
+			await page.keyboard.press("Escape");
+			await opener.click();
+		} else await page.evaluate(() => window.dispatchEvent(new Event("online")));
+
+		await expect.poll(position).toBeCloseTo(0.06);
+		// Only once: a later visit starts from the beginning.
+		await page.keyboard.press("Escape");
+		await opener.click();
+		await expect.poll(position).toBe(0);
+	});
+}
+
 for (const scenario of cases) {
 	test(`delivery lightbox controls fit before interaction: ${scenario.name}`, async ({ page }, testInfo) => {
 		const params = new URLSearchParams({
