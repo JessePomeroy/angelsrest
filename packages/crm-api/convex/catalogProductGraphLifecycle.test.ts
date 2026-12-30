@@ -637,7 +637,11 @@ describe("catalog V2 publication lifecycle", () => {
 		})).resolves.toHaveLength(100);
 	});
 
-	test("past 40 products, refuses one that would make the full list too big to read", async () => {
+	test.each([
+		["photos", { webMediaCount: 50 }],
+		["print files", { printSourceCount: 25 }],
+		["downloads", { digitalFileCount: 25 }],
+	])("past 40 products, refuses one when the %s would make the full list too big to read", async (_name, counts) => {
 		const fixture = await setup(modules);
 		const publishOne = async (slug: string) => {
 			const created = await createGraph(
@@ -654,8 +658,8 @@ describe("catalog V2 publication lifecycle", () => {
 		const base = await publishOne("large-base");
 		const revisionId = base.publishedRevisionId;
 		if (!revisionId) throw new Error("Published fixture is missing");
-		// Fifty photos each: 67 index ranges for every product in the full list.
-		await fixture.t.run(async (ctx) => await ctx.db.patch(revisionId, { webMediaCount: 50 }));
+		// 67 to 69 index ranges for every product in the full list.
+		await fixture.t.run(async (ctx) => await ctx.db.patch(revisionId, counts));
 		const addLarge = async (from: number, count: number) =>
 			await insertBareProducts(fixture, count, (index) => ({
 				productKey: `large-${from + index}`,

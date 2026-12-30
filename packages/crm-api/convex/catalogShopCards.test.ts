@@ -149,6 +149,18 @@ describe("catalog shop cards", () => {
 					q.eq("revisionId", made.revisionId).eq("role", "primary")).unique();
 			if (row) await ctx.db.delete(row._id);
 		}],
+		["a picture without a description", /display media/i, async (ctx, made) => {
+			const row = await ctx.db.query("catalogProductMediaPlacements")
+				.withIndex("by_revisionId_and_role_and_order", (q) =>
+					q.eq("revisionId", made.revisionId).eq("role", "primary")).unique();
+			if (row) await ctx.db.patch(row._id, { altText: undefined });
+		}],
+		["its first picture missing", /display media/i, async (ctx, made) => {
+			const row = await ctx.db.query("catalogProductMediaPlacements")
+				.withIndex("by_revisionId_and_role_and_order", (q) =>
+					q.eq("revisionId", made.revisionId).eq("role", "primary")).unique();
+			if (row) await ctx.db.patch(row._id, { order: 1 });
+		}],
 		["a picture being deleted", /ready web asset/i, async (ctx, _made, fixture) => {
 			await ctx.db.patch(fixture.webA, { status: "deleting" });
 		}],
