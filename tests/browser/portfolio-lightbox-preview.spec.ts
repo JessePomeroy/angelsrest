@@ -122,6 +122,21 @@ test("moving on shows the new photo at once, and a late large file cannot replac
 	await expect.poll(() => shown(page)).toMatch(/^2-(1280|2048|2560)$/);
 });
 
+test("a next photo without a small file loads at once, so a quick swipe does not leave the old photo", async ({ page, photos }) => {
+	photos.missing = /^3-(320|768)$/;
+	await openGallery(page, photos);
+	await page.locator(".image-grid button").nth(1).click();
+	await expect.poll(photos.large).toEqual(["2", "3"]);
+	const next = page.waitForResponse(/\/3-(1280|2048|2560)\.svg$/);
+	photos.release(3);
+	await (await next).finished();
+
+	// Photo 2 has still not arrived.
+	await page.keyboard.press("ArrowRight");
+	await expect.poll(() => shown(page)).toMatch(/^3-(1280|2048|2560)$/);
+	expect(photos.large().filter((photo) => photo === "3")).toHaveLength(1);
+});
+
 for (const [name, change] of [
 	["has other proportions", { smallHeight: 320 }],
 	["never loaded", { missing: /-(320|768)$/ }],
@@ -130,7 +145,7 @@ for (const [name, change] of [
 		Object.assign(photos, change);
 		await openGallery(page, photos);
 		await page.locator(".image-grid button").nth(1).click();
-		await expect.poll(photos.large).toEqual(["2"]);
+		await expect.poll(photos.large).toEqual(["2", "3"]);
 		expect(await shown(page)).toBeNull();
 		photos.release(2);
 		await expect.poll(() => shown(page)).toMatch(/^2-(1280|2048|2560)$/);

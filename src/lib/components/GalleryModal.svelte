@@ -87,7 +87,8 @@ function requestLarge(image: GalleryImage, priority: "high" | "auto") {
 	return large;
 }
 
-// One large file at a time: the photo asked for, then the next one, then the previous one.
+// One large file at a time: the photo asked for, then the next one, then the previous one. A next
+// photo the page has no picture of does not wait, or a quick swipe would leave the old photo there.
 $effect(() => {
 	const image = images[index];
 	if (!image) return;
@@ -109,6 +110,8 @@ $effect(() => {
 	const url = getImageUrl(image);
 	const large = requestLarge(image, "high");
 	large.onload = large.onerror = preloadNeighbour;
+	const next = (index + 1) % images.length;
+	if (!untrack(() => loadedCandidate(images[next], pagePicture?.(next)))) preloadNeighbour();
 	// Decoded before it is shown, so no empty frame separates the two files. A photo that fails
 	// gives up its small picture too, and shows its description like any other broken picture.
 	if (!untrack(() => arrived.has(url))) {
