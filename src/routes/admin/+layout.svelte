@@ -83,8 +83,14 @@ const adminAuthClient = new Proxy(authClient, {
 	},
 });
 
+// The server's answer is only for the account it checked. After another account
+// signs in from a second tab, hold the page and check again.
+let checkedEmail = $derived(
+	data.adminSession?.status === "authorized" ? data.adminSession.email : null,
+);
 let serverSessionAuthorized = $derived(
-	isTenantAdminServerAuthorized(data.adminSession),
+	isTenantAdminServerAuthorized(data.adminSession) &&
+		(clientSessionEmail === null || clientSessionEmail === checkedEmail),
 );
 let shouldRecoverServerSession = $derived(
 	shouldRefreshAdminServerSession({
