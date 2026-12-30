@@ -61,7 +61,7 @@ export const postMainImageDraftValidator = v.object({
 
 /**
  * Post autosaves keep the complete provider-neutral graph at the API boundary.
- * The store splits body, media, and references into immutable child rows.
+ * The store splits body, media, and references into child rows.
  */
 export const postDraftValidator = v.object({
 	kind: v.literal("post"),

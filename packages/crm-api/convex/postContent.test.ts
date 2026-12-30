@@ -468,7 +468,7 @@ describe("tenant-scoped Post content graphs", () => {
 					.collect()
 			).length,
 		);
-		expect(revisionCount).toBe(2);
+		expect(revisionCount).toBe(1);
 	});
 
 	test("stores incomplete drafts but applies semantic gates only at publish", async () => {
@@ -1440,7 +1440,9 @@ describe("tenant-scoped Post content graphs", () => {
 				body: { version: 1, blocks: imageBlocks },
 			}),
 		);
+		// Only a published version is copied by the next save, so publish each one.
 		for (let index = 1; index <= 5; index += 1) {
+			await publishPost(adminA, current.documentId, current.revisionId);
 			current = await savePost(
 				adminA,
 				current.documentId,
@@ -1454,18 +1456,352 @@ describe("tenant-scoped Post content graphs", () => {
 					},
 					body: { version: 1, blocks: imageBlocks },
 				}),
-				current.revisionId,
 			);
 		}
 		await adminA.mutation(api.postContent.discardDraft, {
 			documentId: current.documentId,
 			draftRevisionId: current.revisionId,
 		});
+		await adminA.mutation(api.postContent.unpublish, { documentId: current.documentId });
 		await expect(
 			adminA.mutation(api.mediaAssets.requestDeletion, {
 				siteUrl: SITE_A.siteUrl,
 				id: assetA.id,
 			}),
 		).resolves.toMatchObject({ status: "deleting" });
+	});
+});
+
+describe("saving changes to a Post draft in place", () => {
+	const CONFLICT = "Post draft conflict: reload before saving or publishing";
+	const SLUG = "canal";
+	type Saved = { documentId: Id<"contentDocuments">; revisionId: Id<"contentRevisions"> };
+
+	/** A saved, unpublished Post with text, a photo in the body, a cover photo, and a category. */
+	async function openPost() {
+		const tenants = await setup();
+		const { adminA, assetA } = tenants;
+		const author = await createAuthor(adminA, SITE_A.siteUrl, "author", "author");
+		const category = await createCategory(adminA, SITE_A.siteUrl, "water", "Water", "water");
+		const draft = completePost(author.documentId, {
+			title: "Canal",
+			slug: SLUG,
+			categories: [{ key: "water", documentId: category.documentId }],
+			mainImage: { key: "main", assetId: assetA.id, altText: "Canal at dusk" },
+			body: {
+				version: 1,
+				blocks: [paragraph("one", "First."), imageBlock("photo", assetA.id), paragraph("two", "Second.")],
+			},
+		});
+		const saved = await createPost(adminA, SITE_A.siteUrl, "canal", draft);
+		return { ...tenants, draft, saved };
+	}
+	type Post = Awaited<ReturnType<typeof openPost>>;
+
+	const save = ({ adminA }: Post, from: Saved, draft: PostDraft) =>
+		savePost(adminA, from.documentId, draft, from.revisionId);
+	const withBlocks = (draft: PostDraft, blocks: PostDraft["body"]["blocks"]): PostDraft =>
+		({ ...draft, body: { version: 1, blocks } });
+
+	/** Every stored row of one Post, grouped by table. */
+	function rows({ t }: Post, { documentId }: Saved) {
+		return t.run(async (ctx) => ({
+			revisions: await ctx.db.query("contentRevisions")
+				.withIndex("by_documentId_and_createdAt", (q) => q.eq("documentId", documentId)).take(50),
+			blocks: await ctx.db.query("contentBlocks")
+				.withIndex("by_documentId_and_revisionId", (q) => q.eq("documentId", documentId)).take(1_000),
+			media: await ctx.db.query("contentMediaPlacements")
+				.withIndex("by_documentId_and_revisionId", (q) => q.eq("documentId", documentId)).take(500),
+			technicalItems: await ctx.db.query("contentPostTechnicalItems")
+				.withIndex("by_documentId_and_revisionId", (q) => q.eq("documentId", documentId)).take(500),
+			references: await ctx.db.query("contentReferences")
+				.withIndex("by_fromDocumentId_and_fromRevisionId", (q) => q.eq("fromDocumentId", documentId)).take(500),
+		}));
+	}
+
+	/** The exact stored rows of whatever version is published now. */
+	async function publishedRows(post: Post) {
+		const id = (await post.t.run((ctx) => ctx.db.get(post.saved.documentId)))?.publishedRevisionId;
+		const all = await rows(post, post.saved);
+		return {
+			revision: all.revisions.find((row) => row._id === id),
+			children: [
+				...[...all.blocks, ...all.media, ...all.technicalItems].filter((row) => row.revisionId === id),
+				...all.references.filter((row) => row.fromRevisionId === id),
+			],
+		};
+	}
+
+	test("rewrites only the edited paragraph and leaves nothing behind", async () => {
+		const post = await openPost();
+		const before = await rows(post, post.saved);
+		const ids = new Set([post.saved.revisionId]);
+		let { saved, draft } = post;
+		for (const text of ["D", "Du", "Dusk."]) {
+			draft = withBlocks(draft, [paragraph("one", text), ...draft.body.blocks.slice(1)]);
+			saved = await save(post, saved, draft);
+			ids.add(saved.revisionId);
+		}
+		expect(ids.size).toBe(4);
+		const after = await rows(post, saved);
+		expect(after.revisions).toHaveLength(1);
+		expect(after).toEqual({
+			...before,
+			revisions: after.revisions,
+			blocks: [{ ...before.blocks[0], block: paragraph("one", "Dusk.") }, ...before.blocks.slice(1)],
+		});
+	});
+
+	test("stores the same rows as a new copy after splitting, merging, moving and replacing blocks", async () => {
+		const post = await openPost();
+		const { adminA, assetC, draft } = post;
+		const [one, photo, two] = draft.body.blocks;
+		const pasted = Array.from({ length: 200 }, (_, index) => paragraph(`pasted-${index}`, `Line ${index}`));
+		const item = (key: string, label: string) => ({ key, label });
+		const edits: PostDraft[] = [
+			withBlocks(draft, [paragraph("one", "Fir"), paragraph("split", "st."), photo, two]),
+			withBlocks(draft, [paragraph("one", "First. Second."), photo]),
+			withBlocks(draft, [two, photo, one]),
+			withBlocks(draft, [one, ...pasted, photo, two]),
+			withBlocks(draft, [one, imageBlock("added", assetC.id), photo, two]),
+			withBlocks(draft, [one, photo, imageBlock("added", assetC.id, "New words")]),
+			withBlocks(draft, [one, imageBlock("photo", assetC.id), two]),
+			withBlocks(draft, [{ ...paragraph("one", "Now a quote."), type: "quote" }, imageBlock("two", assetC.id)]),
+			{ ...draft, mainImage: { key: "main", assetId: assetC.id, altText: "Another cover" } },
+			{ ...draft, mainImage: { key: "cover", assetId: assetC.id, altText: "Renamed cover", caption: "Dusk" } },
+			{ ...draft, mainImage: undefined, categories: [] },
+			{ ...draft, equipment: [item("a", "Camera"), item("b", "Tripod")], materials: [item("a", "Paper")] },
+			{ ...draft, equipment: [item("b", "Tripod"), { key: "a", details: "Borrowed" }], materials: [] },
+			withBlocks(draft, []),
+			draft,
+		];
+		const content = async (from: Saved) => {
+			const { blocks, media, technicalItems, references } = await rows(post, from);
+			const plain = (list: Record<string, unknown>[], group: string) => list
+				.map(({ _id, _creationTime, documentId, revisionId, fromDocumentId, fromRevisionId, ...row }) => row)
+				.sort((a, b) => `${a[group]}`.localeCompare(`${b[group]}`) || Number(a.order) - Number(b.order));
+			return [plain(blocks, ""), plain(media, "role"), plain(technicalItems, "field"), plain(references, "field")];
+		};
+		let { saved } = post;
+		for (const [index, edit] of edits.entries()) {
+			saved = await save(post, saved, edit);
+			const copy = await createPost(adminA, SITE_A.siteUrl, `copy-${index}`, { ...edit, slug: undefined });
+			expect(await content(saved)).toEqual(await content(copy));
+			const state = await adminA.query(api.postContent.getEditorState, { documentId: saved.documentId });
+			expect(state.draft).toMatchObject({ revisionId: saved.revisionId, draft: { body: edit.body } });
+		}
+		expect((await rows(post, saved)).revisions).toHaveLength(1);
+	});
+
+	test("refuses a stale save, publish or discard even after the text returns to what it was", async () => {
+		const post = await openPost();
+		const { adminA, draft, saved: first } = post;
+		const second = await save(post, first, { ...draft, title: "Other" });
+		const third = await save(post, second, draft);
+		expect(new Set([first.revisionId, second.revisionId, third.revisionId]).size).toBe(3);
+		for (const { documentId, revisionId } of [first, second]) {
+			await expect(save(post, { documentId, revisionId }, { ...draft, title: "Stale tab" }))
+				.rejects.toThrow(CONFLICT);
+			await expect(publishPost(adminA, documentId, revisionId)).rejects.toThrow(CONFLICT);
+			await expect(adminA.mutation(api.postContent.discardDraft, { documentId, draftRevisionId: revisionId }))
+				.rejects.toThrow(CONFLICT);
+		}
+		await expect(savePost(adminA, first.documentId, { ...draft, title: "No version" }))
+			.rejects.toThrow(CONFLICT);
+	});
+
+	test("never changes a published version while editing, unpublishing, or publishing the next one", async () => {
+		const post = await openPost();
+		const { t, adminA, assetC, draft, saved } = post;
+		const readPublic = (slug = SLUG) => t.query(api.postContent.getPublishedBySlug, {
+			siteUrl: SITE_A.siteUrl,
+			slug,
+		});
+		// The published row has already been edited in place, so its row id and public id differ.
+		let latest = await save(post, saved, { ...draft, title: "First release" });
+		await publishPost(adminA, latest.documentId, latest.revisionId);
+		const release = await publishedRows(post);
+		const live = await readPublic();
+		expect(live).toMatchObject({ revisionId: latest.revisionId, payload: { title: "First release" } });
+
+		const [one, photo, two] = draft.body.blocks;
+		latest = await savePost(adminA, latest.documentId, { ...draft, title: "Second release" });
+		for (const next of [
+			withBlocks(draft, [paragraph("one", "Rewritten."), photo, two]),
+			withBlocks(draft, [two, photo, one]),
+			withBlocks(draft, [two]),
+			{ ...draft, categories: [], mainImage: { key: "main", assetId: assetC.id, altText: "New cover" } },
+			{ ...draft, title: "Second release", slug: "canal-at-dusk" },
+		]) {
+			latest = await save(post, latest, next);
+			expect(await publishedRows(post)).toEqual(release);
+			expect(await readPublic()).toEqual(live);
+		}
+		// One published copy and one draft copy, however many times it was saved.
+		expect((await rows(post, saved)).revisions).toHaveLength(2);
+
+		await adminA.mutation(api.postContent.publish, {
+			documentId: latest.documentId,
+			draftRevisionId: latest.revisionId,
+			publishedSlugChange: { fromSlug: SLUG, toSlug: "canal-at-dusk" },
+		});
+		expect(await readPublic("canal-at-dusk")).toMatchObject({
+			revisionId: latest.revisionId,
+			payload: { title: "Second release" },
+		});
+		const all = await rows(post, saved);
+		expect(all.revisions).toContainEqual(release.revision);
+		const stored = [...all.blocks, ...all.media, ...all.references];
+		for (const row of release.children) expect(stored).toContainEqual(row);
+
+		const secondRelease = await publishedRows(post);
+		await adminA.mutation(api.postContent.unpublish, { documentId: saved.documentId });
+		latest = await savePost(adminA, saved.documentId, { ...draft, title: "Edited while hidden" });
+		await save(post, latest, { ...draft, title: "Edited again" });
+		expect((await rows(post, saved)).revisions).toContainEqual(secondRelease.revision);
+	});
+
+	test("reports unpublished changes and a repeated publish the same way for a reused draft", async () => {
+		const post = await openPost();
+		const { t, adminA, draft } = post;
+		const edited = await save(post, post.saved, { ...draft, title: "Ready" });
+		const ids = async () => {
+			const state = await adminA.query(api.postContent.getEditorState, { documentId: edited.documentId });
+			const [listed] = await adminA.query(api.postContent.listForEditor, { siteUrl: SITE_A.siteUrl });
+			expect([listed.draft?.revisionId, listed.published?.revisionId]).toEqual([
+				state.draft?.revisionId,
+				state.published?.revisionId,
+			]);
+			return [state.draft?.revisionId, state.published?.revisionId];
+		};
+		expect(await ids()).toEqual([edited.revisionId, undefined]);
+		expect(await createPost(adminA, SITE_A.siteUrl, "canal", { ...draft, title: "Ready" })).toEqual(edited);
+		expect(await publishPost(adminA, edited.documentId, edited.revisionId)).toEqual(edited);
+		expect(await publishPost(adminA, edited.documentId, edited.revisionId)).toEqual(edited);
+		expect(await ids()).toEqual([undefined, edited.revisionId]);
+		const page = await t.query(api.postContent.listPublishedPage, {
+			siteUrl: SITE_A.siteUrl,
+			pageNumber: 1,
+			limit: 12,
+		});
+		expect(page.posts.map((listed) => listed.revisionId)).toEqual([edited.revisionId]);
+		const next = await savePost(adminA, edited.documentId, { ...draft, title: "More" });
+		expect(await ids()).toEqual([next.revisionId, edited.revisionId]);
+	});
+
+	test("keeps a discarded draft untouched and accepts a repeated discard", async () => {
+		const post = await openPost();
+		const { adminA, adminB, draft, saved } = post;
+		const edited = await save(post, saved, { ...draft, title: "Changed my mind" });
+		const discard = (admin: Admin, draftRevisionId: Id<"contentRevisions">) =>
+			admin.mutation(api.postContent.discardDraft, { documentId: saved.documentId, draftRevisionId });
+		const kept = await rows(post, saved);
+		expect(await discard(adminA, edited.revisionId)).toBeNull();
+		// The same request again, and one from a tab that still had the earlier version.
+		expect(await discard(adminA, edited.revisionId)).toBeNull();
+		expect(await discard(adminA, saved.revisionId)).toBeNull();
+		await expectError(discard(adminB, edited.revisionId), /not authorized/i);
+		const restarted = await savePost(adminA, saved.documentId, { ...draft, title: "Start again" });
+		await save(post, restarted, { ...draft, title: "Start again, better" });
+		const after = await rows(post, saved);
+		expect(after.revisions).toHaveLength(2);
+		expect(after.revisions).toContainEqual(kept.revisions[0]);
+		for (const row of kept.blocks) expect(after.blocks).toContainEqual(row);
+	});
+
+	test("exports the draft in display order, beside the untouched published version", async () => {
+		const post = await openPost();
+		const { adminA, assetC, draft, saved } = post;
+		const [one, photo, two] = draft.body.blocks;
+		await publishPost(adminA, saved.documentId, saved.revisionId);
+		const copied = await savePost(adminA, saved.documentId, { ...draft, title: "Reordering" });
+		const reordered = await save(
+			post,
+			copied,
+			withBlocks(draft, [two, imageBlock("added", assetC.id), photo, one]),
+		);
+		let cursor: string | null = null;
+		let exported: unknown;
+		do {
+			const result: { page: { id: string }[]; continueCursor: string; isDone: boolean } =
+				await adminA.query(api.contentExport.page, {
+					siteUrl: SITE_A.siteUrl,
+					family: "content",
+					paginationOpts: { numItems: 1, cursor },
+				});
+			exported ??= result.page.find((document) => document.id === saved.documentId);
+			cursor = result.isDone ? null : result.continueCursor;
+		} while (cursor);
+		expect(exported).toMatchObject({
+			revisions: [
+				{
+					id: reordered.revisionId,
+					states: ["draft"],
+					blocks: [{ blockKey: "two" }, { blockKey: "added" }, { blockKey: "photo" }, { blockKey: "one" }],
+					media: [{ placementKey: "added" }, { placementKey: "photo" }, { placementKey: "main" }],
+				},
+				{
+					id: saved.revisionId,
+					states: ["published"],
+					blocks: [{ blockKey: "one" }, { blockKey: "photo" }, { blockKey: "two" }],
+					media: [{ placementKey: "photo" }, { placementKey: "main" }],
+				},
+			],
+		});
+	});
+
+	test("protects photos the draft uses and frees the ones it no longer does", async () => {
+		const post = await openPost();
+		const { adminA, assetC, draft, saved } = post;
+		const added = withBlocks(draft, [...draft.body.blocks, imageBlock("added", assetC.id)]);
+		const removePhoto = () => adminA.mutation(api.mediaAssets.requestDeletion, {
+			siteUrl: SITE_A.siteUrl,
+			id: assetC.id,
+		});
+		const using = await save(post, saved, added);
+		await expect(removePhoto()).rejects.toThrow("Media asset is in use by Post content");
+		const without = await save(post, using, draft);
+		await expect(removePhoto()).resolves.toMatchObject({ status: "deleting" });
+		await expect(save(post, without, added)).rejects.toThrow("ready media assets");
+	});
+
+	test.each([
+		["written before in-place saving", { latestSaveId: undefined }],
+		["imported from the previous system", { source: "sanityImport" as const }],
+	])("copies a draft %s instead of changing it", async (_label, original) => {
+		const post = await openPost();
+		const { t, draft, saved } = post;
+		await t.run((ctx) => ctx.db.patch(saved.revisionId, original));
+		const before = await rows(post, saved);
+		const copied = await save(post, saved, { ...draft, title: "First save" });
+		await save(post, copied, withBlocks(draft, [paragraph("one", "Second save.")]));
+		const after = await rows(post, saved);
+		expect(after.revisions).toHaveLength(2);
+		expect(after.revisions).toContainEqual(before.revisions[0]);
+		expect(after.blocks).toHaveLength(before.blocks.length + 1);
+		for (const row of before.blocks) expect(after.blocks).toContainEqual(row);
+	});
+
+	test("permanently deletes a long Post that was saved many times", async () => {
+		const post = await openPost();
+		const { adminA, draft } = post;
+		const blocks = Array.from({ length: 40 }, (_, index) => paragraph(`p${index}`, `Paragraph ${index}`));
+		let { saved } = post;
+		for (let index = 0; index < 40; index += 1) {
+			saved = await save(post, saved, withBlocks(draft, [paragraph("typed", `Edit ${index}`), ...blocks]));
+		}
+		const { archivedAt } = await adminA.mutation(api.postContent.archive, { documentId: saved.documentId });
+		if (!archivedAt) throw new Error("Post was not archived");
+		await adminA.mutation(api.contentCleanup.purgeArchived, {
+			documentId: saved.documentId,
+			expectedUpdatedAt: archivedAt,
+		});
+		expect(await rows(post, saved)).toEqual({
+			revisions: [],
+			blocks: [],
+			media: [],
+			technicalItems: [],
+			references: [],
+		});
 	});
 });
