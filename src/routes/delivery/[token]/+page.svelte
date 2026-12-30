@@ -3,12 +3,22 @@ import { setupConvex } from "convex-svelte";
 import { PUBLIC_CONVEX_URL } from "$env/static/public";
 import PrivateCapabilityHead from "$lib/components/PrivateCapabilityHead.svelte";
 import DeliveryGallery from "./DeliveryGallery.svelte";
-import type { PageProps } from "./$types";
+import type { GalleryPlace } from "./galleryPlace";
+import type { PageProps, Snapshot } from "./$types";
 
 let { data, form }: Pick<PageProps, "data" | "form"> = $props();
 setupConvex(PUBLIC_CONVEX_URL);
 // A refreshed snapshot retains active downloads; a new capability disposes them.
 const capability = $derived(JSON.stringify([data.gallery._id, data.token, data.accessGrant, data.workerUrl]));
+
+let gallery = $state<ReturnType<typeof DeliveryGallery>>();
+/** Back, a reload, or a tab the phone had dropped returns to the same photo, view and selection. */
+export const snapshot: Snapshot<GalleryPlace | null> = {
+	capture: () => gallery?.capture() ?? null,
+	restore: (place) => {
+		if (place) void gallery?.restore(place);
+	},
+};
 </script>
 
 <PrivateCapabilityHead title="{data.gallery.name} | Gallery" />
@@ -26,7 +36,7 @@ const capability = $derived(JSON.stringify([data.gallery._id, data.token, data.a
 	</section>
 {:else}
 	{#key capability}
-		<DeliveryGallery {data} />
+		<DeliveryGallery bind:this={gallery} {data} />
 	{/key}
 {/if}
 

@@ -6,6 +6,7 @@ import DeliveryGallery from "../../../src/routes/delivery/[token]/+page.svelte";
 import Toaster from "../../../src/lib/components/Toaster.svelte";
 import { deliveryData } from "./data";
 let mounted = $state(true);
+let galleryPage = $state<ReturnType<typeof DeliveryGallery>>();
 const params = new URLSearchParams(window.location.search);
 const large = params.has("large");
 const filename = params.get("filename");
@@ -19,12 +20,13 @@ const thumbServer = params.get("thumbs");
 const completeData = {
  ...deliveryData,
  accessGrant: "fixture-grant",
- workerUrl: "http://127.0.0.1:5196",
+ workerUrl: params.get("worker") ?? "http://127.0.0.1:5196",
  gallery: { ...deliveryData.gallery, downloadEnabled: params.get("downloads") !== "false", favoritesEnabled: params.get("favorites") !== "false" },
  images: Array.from({ length: Number(params.get("count")) || deliveryData.images.length }, (_, index) => deliveryData.images[index % deliveryData.images.length]).map((image, index) => ({
   ...image,
   _id: params.has("count") ? `fixture-image-${index}` as Id<"galleryImages"> : image._id,
-  filename: filename ?? image.filename,
+  r2Key: params.has("numbered") ? `original/${index + 1}.jpg` : image.r2Key,
+  filename: filename ?? (params.has("numbered") ? `photo-${index + 1}.jpg` : image.filename),
   canPreview: !raw,
   fileLabel: raw ? filename?.split(".").at(-1)?.toUpperCase() ?? "RAW" : video ? "MP4" : image.fileLabel,
   thumbUrl: thumbServer ? `${thumbServer}/${index + 1}.svg` : image.thumbUrl,
@@ -40,12 +42,16 @@ const completeData = {
  })),
 };
 const paginated = params.has("paged");
-const initialData = { ...completeData,
-	imagePage: paginated ? { cursor: "48", isDone: completeData.images.length <= 48 } : null,
-	gallery: { ...completeData.gallery, imageCount: completeData.images.length },
-	images: paginated ? completeData.images.slice(0, 48) : completeData.images,
-};
+/** The gallery's photos now; some can be deleted while the visitor is away. */
+let rows = completeData.images;
+const loadData = () => ({ ...completeData,
+	imagePage: paginated ? { cursor: "48", isDone: rows.length <= 48 } : null,
+	gallery: { ...completeData.gallery, imageCount: rows.length },
+	images: paginated ? rows.slice(0, 48) : rows,
+});
+const initialData = loadData();
 let data = $state.raw(initialData);
+let left = { y: 0, places: "null" };
 const replacementData = { ...completeData,
  token: "fixture-token-b", accessGrant: "fixture-grant-b",
  gallery: { ...completeData.gallery, _id: "fixture-gallery-b" as Id<"galleries">, name: "Replacement gallery", imageCount: 60 },
@@ -59,6 +65,22 @@ const pendingPages: Array<{ resolve: () => void; reject: (error: Error) => void 
 Object.defineProperty(window, "galleryFixture", { configurable: true, value: {
  async replace(source: "a" | "b") { data = source === "a" ? initialData : replacementData; await tick(); },
  async renewGrant() { data = { ...data, accessGrant: `${data.accessGrant}-renewed` }; await tick(); },
+ /** Leaves and returns the way SvelteKit does: it stores the place as text, scrolls, and hands the place back. */
+ leave() {
+  left = { y: window.scrollY, places: JSON.stringify([galleryPage?.snapshot.capture()]) };
+  mounted = false;
+  return left.places;
+ },
+ async comeBack({ deleted = [], place }: { deleted?: number[]; place?: unknown } = {}) {
+  if (place) left = { y: 1e6, places: JSON.stringify([place]) };
+  rows = rows.filter((_, index) => !deleted.includes(index + 1));
+  data = loadData();
+  requests.length = 0;
+  mounted = true;
+  await tick();
+  window.scrollTo(0, left.y);
+  galleryPage?.snapshot.restore(JSON.parse(left.places)[0]);
+ },
  async refresh() { data = { ...data, images: [...data.images] }; await tick(); },
  async releasePage(fail = false) {
   const pending = pendingPages.shift();
@@ -90,19 +112,21 @@ onDestroy(configureGalleryPages(async (args) => {
 	if (params.has("fail-page-once") && !failedOnce) { failedOnce = true; throw new Error("Synthetic page failure"); }
 	const offset = Number(args.cursor ?? 0);
 	const selection = args.selection;
+	// The backend plans downloads with 500 photos in one request. The default keeps the short pages other tests count.
+	const size = args.selection && params.has("large-pages") ? 500 : 48;
 	// Current backend: small favorites and selected sets arrive in one call. The default paging is the earlier one.
 	if (params.has("one-call-selections") && args.cursor === null && selection && selection.kind !== "all") return {
-		page: completeData.images.filter((image) => selection.kind === "selected" ? selection.ids.includes(image._id) : image.isFavorite),
-		isDone: true, continueCursor: "", totalCount: completeData.images.length, previewSources: [],
+		page: rows.filter((image) => selection.kind === "selected" ? selection.ids.includes(image._id) : image.isFavorite),
+		isDone: true, continueCursor: "", totalCount: rows.length, previewSources: [],
 	};
-	return { page: completeData.images.slice(offset, offset + 48).filter((image) => !selection || (selection.kind === "all"
+	return { page: rows.slice(offset, offset + size).filter((image) => !selection || (selection.kind === "all"
 		? !selection.excludedIds.includes(image._id) : selection.kind === "selected" ? selection.ids.includes(image._id) : image.isFavorite)),
-		isDone: offset + 48 >= completeData.images.length, continueCursor: String(offset + 48),
-		totalCount: completeData.images.length, previewSources: [],
+		isDone: offset + size >= rows.length, continueCursor: String(offset + size),
+		totalCount: rows.length, previewSources: [],
 	};
 }));
 
 </script>
 <button type="button" onclick={() => mounted = !mounted}>{mounted ? "Unmount gallery" : "Mount gallery"}</button>
-{#if mounted}<DeliveryGallery {data} form={null} />{/if}
+{#if mounted}<DeliveryGallery bind:this={galleryPage} {data} form={null} />{/if}
 <Toaster />

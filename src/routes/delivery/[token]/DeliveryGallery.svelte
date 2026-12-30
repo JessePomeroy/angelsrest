@@ -18,6 +18,7 @@ import { trapFocus } from "$lib/utils/focusTrap";
 import { openModal } from "$lib/utils/openModal";
 import type { PageData } from "./$types";
 import { createGalleryCollection, displayPageImages, type ImageSelection } from "./collection.svelte";
+import { findPhotoPlace, scrollToPlace, watchVisitor, type GalleryPlace, type PhotoPlace } from "./galleryPlace";
 import { createLightboxPreviews } from "./lightboxPreviews";
 import { createPhotoRetries } from "./photoRetries";
 
@@ -122,6 +123,41 @@ function loadAhead(end: HTMLElement) {
 		window.removeEventListener("keydown", leaveToButton);
 		stop();
 	};
+}
+/** The place being returned to. It is still the one to keep if the visitor leaves again before that is done. */
+let returning: { photo: PhotoPlace; visitor: ReturnType<typeof watchVisitor> } | undefined;
+onDestroy(() => returning?.visitor.stop());
+/** The first photo on screen after returning. A phone shows about twelve, and they load before the many the browser asked for earlier. */
+let returnedTo = $state<number>();
+const isOnReturnScreen = (index: number) => returnedTo !== undefined && index >= returnedTo && index < returnedTo + 12;
+export function capture(): GalleryPlace {
+	const photo = returning && !returning.visitor.isActive()
+		? returning.photo
+		: findPhotoPlace([...(galleryItems?.children ?? [])], visibleImages);
+	return { view: galleryView, selection: collection.selection, photo };
+}
+export async function restore({ view, selection, photo }: GalleryPlace) {
+	galleryView = view;
+	if (data.gallery.downloadEnabled) collection.restoreSelection(selection);
+	// The other view can be shorter, which moves the page up: that is not the visitor scrolling.
+	await tick();
+	if (photo) await returnTo(photo);
+	await collection.forgetDeletedSelection();
+}
+async function returnTo(photo: PhotoPlace) {
+	returning?.visitor.stop();
+	const visitor = watchVisitor();
+	const current = { photo, visitor };
+	returning = current;
+	await collection.returnTo(photo, (index) => {
+		returnedTo = index;
+		const cell = galleryItems?.children.item(index);
+		const arrived = !cell || scrollToPlace(cell, photo);
+		visitor.pageMoved();
+		return arrived;
+	}, () => !visitor.isActive());
+	visitor.stop();
+	if (returning === current) returning = undefined;
 }
 let lightboxEl = $state<HTMLDialogElement | null>(null);
 let lightboxDirection = $state<-1 | 1>(1);
@@ -428,6 +464,7 @@ let favoriteCount = $derived(
 								alt=""
 								draggable="false"
 								loading={i < 6 ? "eager" : "lazy"}
+								fetchpriority={isOnReturnScreen(i) ? "high" : undefined}
 								decoding="async"
 								onload={retryFailedPhotos}
 								onerror={() => thumbnailRetries.failed(image.thumbUrl)}
@@ -475,7 +512,7 @@ let favoriteCount = $derived(
 						{#if image.isVideo}
 							<span class="file-tile" aria-label={image.filename}><span>video</span></span>
 						{:else if image.canPreview && !thumbnailRetries.status(image.thumbUrl)}
-							<img src={image.thumbUrl} alt="" draggable="false" loading="lazy" decoding="async" onload={retryFailedPhotos} onerror={() => thumbnailRetries.failed(image.thumbUrl)} />
+							<img src={image.thumbUrl} alt="" draggable="false" loading="lazy" fetchpriority={isOnReturnScreen(i) ? "high" : undefined} decoding="async" onload={retryFailedPhotos} onerror={() => thumbnailRetries.failed(image.thumbUrl)} />
 						{:else if image.canPreview}
 							{@render failedThumbnail(image)}
 						{:else}
