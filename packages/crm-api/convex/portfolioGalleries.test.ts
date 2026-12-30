@@ -541,6 +541,34 @@ describe("saving changes to a draft in place", () => {
 		]);
 	});
 
+	test("stores a moved or cleared focal point and the new number of photos", async () => {
+		const gallery = await openGallery();
+		const { draft } = gallery;
+		const [one, two] = draft.placements;
+		let { saved } = gallery;
+		const stored = async () => {
+			const { revisions, placements } = await rows(gallery);
+			return {
+				count: revisions.map((revision) => revision.placementCount),
+				focalPoints: Object.fromEntries(placements
+					.map((row) => [row.placementKey, row.focalPoint])),
+			};
+		};
+		const kept = { x: 0.1, y: 0.9 };
+		for (const focalPoint of [{ x: 0.2, y: 0.5 }, { x: 0.3, y: 0.5 }, { x: 0.3, y: 0.6 }, undefined]) {
+			saved = await save(gallery, saved, {
+				...draft,
+				placements: [{ ...one, focalPoint }, { ...two, focalPoint: kept }],
+			});
+			expect(await stored()).toEqual({ count: [2], focalPoints: { one: focalPoint, two: kept } });
+		}
+		saved = await save(gallery, saved, { ...draft, placements: [two] });
+		expect((await stored()).count).toEqual([1]);
+		saved = await save(gallery, saved, { ...draft, placements: [one, two] });
+		expect((await stored()).count).toEqual([2]);
+		await expect(publish(gallery, saved)).resolves.toEqual(saved);
+	});
+
 	test("refuses a stale save, publish or preview even after the text returns to what it was", async () => {
 		const gallery = await openGallery();
 		const { adminA, draft, saved: first } = gallery;
