@@ -39,7 +39,7 @@ async function setup(tier: "full" | "basic" = "full") {
 test.each([
 	"y st",
 	"+gallery@EXAMPLE",
-])("continues through two empty batches to an older literal match (%s)", async (search) => {
+])("finds an older literal match behind 120 newer clients in one request (%s)", async (search) => {
 	const { t, admin } = await setup();
 	vi.useFakeTimers();
 	vi.setSystemTime(1000);
@@ -58,20 +58,60 @@ test.each([
 	});
 	expect(legacy.page).toHaveLength(50);
 	expect(legacy.page.some((row) => row._id === older)).toBe(false);
+	const result = await admin.query(api.crm.scanClientsWithTags, {
+		siteUrl,
+		search,
+		paginationOpts: { cursor: null, numItems: 50 },
+	});
+	expect(result.page.map((row) => row._id)).toEqual([older]);
+	expect(result).toMatchObject({ isDone: true, scannedCount: 121 });
+});
+
+test("an unfiltered list still reads 50 clients", async () => {
+	const { t, admin } = await setup();
+	await t.run(async (ctx) => {
+		for (let i = 0; i < 60; i++) await ctx.db.insert("photographyClients", client);
+	});
+	const result = await admin.query(api.crm.scanClientsWithTags, {
+		siteUrl,
+		search: "",
+		paginationOpts: { cursor: null, numItems: 50 },
+	});
+	expect(result).toMatchObject({ isDone: false, scannedCount: 50 });
+	expect(result.page).toHaveLength(50);
+});
+
+test.each([
+	{ clients: 130, every: 1, hits: [50, 50, 30] },
+	{ clients: 130, every: 2, hits: [50, 15] },
+	{ clients: 530, every: 53, hits: [9, 1] },
+])("continues without gaps or repeats: $clients clients, every $every matches", async (scenario) => {
+	const { t, admin } = await setup();
+	const expected = await t.run(async (ctx) => {
+		const ids: string[] = [];
+		for (let i = 0; i < scenario.clients; i++) {
+			const hit = i % scenario.every === 0;
+			const id = await ctx.db.insert("photographyClients", {
+				...client,
+				name: hit ? "Hit" : "Other",
+			});
+			if (hit) ids.unshift(id);
+		}
+		return ids;
+	});
+	const pages: string[][] = [];
 	let cursor: string | null = null;
-	const found: string[] = [];
-	for (let batch = 0; batch < 3; batch++) {
+	for (let request = 0; request < 6; request++) {
 		const result: FunctionReturnType<typeof api.crm.scanClientsWithTags> = await admin.query(
 			api.crm.scanClientsWithTags,
-			{ siteUrl, search, paginationOpts: { cursor, numItems: 50 } },
+			{ siteUrl, search: "hit", paginationOpts: { cursor, numItems: 50 } },
 		);
-		expect(result.scannedCount).toBe(batch < 2 ? 50 : 21);
-		expect(result.isDone).toBe(batch === 2);
-		if (batch < 2) expect(result.page).toEqual([]);
-		found.push(...result.page.map((row) => row._id));
+		if (result.page.length > 0) pages.push(result.page.map((row) => row._id));
+		if (result.isDone) break;
 		cursor = result.continueCursor;
 	}
-	expect(found).toEqual([older]);
+	expect(pages.map((page) => page.length)).toEqual(scenario.hits);
+	expect(pages.flat()).toEqual(expected);
 });
 
 test("keeps substring whitespace significant and does not substitute token-prefix matching", async () => {
@@ -137,22 +177,15 @@ test("matches an older selected tag beyond the bounded displayed tag projection"
 		for (let i = 0; i < 55; i++)
 			await ctx.db.insert("photographyClients", { ...client, name: `Other ${i}` });
 	});
-	const first = await admin.query(api.crm.scanClientsWithTags, {
+	const result = await admin.query(api.crm.scanClientsWithTags, {
 		siteUrl,
 		tagId: seeded.tagId,
 		search: "STONE",
 		paginationOpts: { cursor: null, numItems: 50 },
 	});
-	expect(first).toMatchObject({ page: [], isDone: false, scannedCount: 50 });
-	const next = await admin.query(api.crm.scanClientsWithTags, {
-		siteUrl,
-		tagId: seeded.tagId,
-		search: "STONE",
-		paginationOpts: { cursor: first.continueCursor, numItems: 50 },
-	});
-	expect(next.page.map((row) => row._id)).toEqual([seeded.clientId]);
-	expect(next.page[0].tags).toHaveLength(50);
-	expect(next).toMatchObject({ isDone: true, scannedCount: 6 });
+	expect(result.page.map((row) => row._id)).toEqual([seeded.clientId]);
+	expect(result.page[0].tags).toHaveLength(50);
+	expect(result).toMatchObject({ isDone: true, scannedCount: 56 });
 });
 
 test("rejects missing/foreign selected tags and conceals malformed assignments", async () => {
@@ -270,7 +303,7 @@ test("retains native order/continuation without duplicates for short batches", a
 			api.crm.scanClientsWithTags,
 			{ siteUrl, search: "hit", paginationOpts: { cursor, numItems: 2 } },
 		);
-		expect(result.scannedCount).toBeLessThanOrEqual(2);
+		expect(result.page.length).toBeLessThanOrEqual(2);
 		ids.push(...result.page.map((row) => row._id));
 		if (result.isDone) break;
 		cursor = result.continueCursor;
