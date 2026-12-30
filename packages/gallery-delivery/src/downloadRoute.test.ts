@@ -14,6 +14,30 @@ describe("gallery download route decisions", () => {
 		).toBe("folder");
 	});
 
+	it.each([2, 592, 5000])("saves %i files straight to a chosen folder when they are too large for a ZIP", (targetCount) => {
+		expect(
+			chooseGalleryDownloadRoute({
+				chooseLocation: true,
+				folderDownloadsSupported: true,
+				planType: "tooLarge",
+				targetCount,
+				zipFileDownloadsSupported: true,
+			}),
+		).toBe("folder");
+	});
+
+	it.each([true, false])("prepares an oversized ZIP on the server without folder support (location chosen: %s)", (chooseLocation) => {
+		expect(
+			chooseGalleryDownloadRoute({
+				chooseLocation,
+				folderDownloadsSupported: false,
+				planType: "tooLarge",
+				targetCount: 592,
+				zipFileDownloadsSupported: true,
+			}),
+		).toBe("preparedZip");
+	});
+
 	it("uses prepared ZIP artifacts for oversized multi-file downloads", () => {
 		expect(
 			chooseGalleryDownloadRoute({

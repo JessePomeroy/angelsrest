@@ -94,6 +94,27 @@ test("a picker resolving after unmount starts no fetch or save", async ({ page }
  await expect(page.getByRole("status")).toHaveCount(0);
 });
 
+test("choosing a folder for a gallery too large for one ZIP saves its photos without preparing a ZIP", async ({ page }) => {
+ await page.goto("/?fixture=delivery-downloads&large");
+ await page.evaluate(() => { window.downloadFixture.mode = "picker"; });
+ await page.getByLabel("choose location", { exact: true }).check();
+ await page.getByRole("button", { name: "download all", exact: true }).click();
+ await expect(page.getByRole("status")).toHaveText("choose a folder for 4 files.");
+ await page.evaluate(() => { window.downloadFixture.releasePicker?.(); });
+ await expect(page.getByRole("status")).toHaveText("saved 4 files.");
+ expect(await page.evaluate(() => window.downloadFixture.saved)).toEqual(["photo-1.jpg", "photo-2.jpg", "photo-3.jpg", "photo-4.jpg"]);
+});
+
+test("a browser without folder saving still gets one prepared ZIP for a large gallery", async ({ page }) => {
+ await page.route("**/download/zip/prepare**", route => route.fulfill({ contentType: "application/json", body: JSON.stringify({ status: "queued", requestId: "fixture-request", imageCount: 4, totalBytes: 4 * 1024 ** 3, archiveBytes: 0, processedBytes: 0 }) }));
+ await page.addInitScript(() => { for (const picker of ["showDirectoryPicker", "showSaveFilePicker"]) Object.defineProperty(window, picker, { configurable: true, value: undefined }); });
+ await page.goto("/?fixture=delivery-downloads&large");
+ await expect(page.getByLabel("choose location", { exact: true })).toBeDisabled();
+ await page.getByRole("button", { name: "download all", exact: true }).click();
+ await expect(page.getByRole("status")).toHaveText("queued ZIP build...");
+ expect(await page.evaluate(() => window.downloadFixture.fetched)).toEqual([]);
+});
+
 test("small ZIP posts the existing capability fields and removes its form on unmount", async ({ page }) => {
  await page.goto("/?fixture=delivery-downloads");
  await page.getByRole("button", { name: "download favorites (2)", exact: true }).click();

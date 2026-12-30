@@ -122,7 +122,8 @@ export function createDeliveryDownloads(getContext: () => DownloadContext) {
 	async function saveImagesToFolder(targetImages: GalleryDownloadImage[]) {
 		const controller = new AbortController();
 		folderDownloadAbortController = controller;
-		setFolderDownloadStatus("choose a folder to save this download.");
+		const files = `${targetImages.length} file${targetImages.length === 1 ? "" : "s"}`;
+		setFolderDownloadStatus(`choose a folder for ${files}.`);
 		try {
 			await saveGalleryImagesToDirectory({
 				images: targetImages,
@@ -135,9 +136,7 @@ export function createDeliveryDownloads(getContext: () => DownloadContext) {
 					);
 				},
 			});
-			const statusToken = setFolderDownloadStatus(
-				`saved ${targetImages.length} file${targetImages.length === 1 ? "" : "s"}.`,
-			);
+			const statusToken = setFolderDownloadStatus(`saved ${files}.`);
 			clearFolderDownloadStatusLater(statusToken, 5000);
 		} finally {
 			if (folderDownloadAbortController === controller) {
