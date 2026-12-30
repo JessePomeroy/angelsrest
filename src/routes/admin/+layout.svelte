@@ -30,6 +30,17 @@ onDestroy(() => {
 	recoveryGeneration += 1;
 });
 
+// The server confirmed this session a moment ago. Let that stand as the first
+// answer, so the page need not stay closed until the browser has asked too. The
+// browser still asks at once, and its answer replaces this one: "signed out" or
+// another account closes the page. Only the email is ever read from a session here.
+untrack(() => {
+	if (!data.confirmedLoginToken || data.adminSession?.status !== "authorized") return;
+	authClient.hydrateSession({
+		user: { email: data.adminSession.email },
+	} as Parameters<typeof authClient.hydrateSession>[0]);
+});
+
 if (authClient) {
 	const sessionStore = authClient.useSession();
 	const unsubscribe = sessionStore.subscribe((val) => {
@@ -192,6 +203,21 @@ async function signOutOfRecovery() {
 const loginRenewal = createLoginRenewal(() =>
 	authClient.convex.token({ fetchOptions: { timeout: TOKEN_REQUEST_TIMEOUT_MS } }),
 );
+// The token that came with the server's answer serves one sign-in, the one that
+// answer allows. Every renewal and every later sign-in asks Better Auth again.
+let usedLoginToken: string | undefined;
+function takeConfirmedToken() {
+	// Untracked: `setupAuth` calls this in an effect, which must not run again
+	// when a later check of the session brings a newer token.
+	const token = untrack(() => data.confirmedLoginToken);
+	if (!token || token === usedLoginToken) return;
+	usedLoginToken = token;
+	return token;
+}
+async function fetchAccessToken({ forceRefreshToken }: { forceRefreshToken: boolean }) {
+	const confirmed = forceRefreshToken ? undefined : takeConfirmedToken();
+	return confirmed ?? (await loginRenewal.fetchAccessToken());
+}
 const convexClient = setupConvex(PUBLIC_CONVEX_URL, { initialAuthTokenReuse: true });
 setupAuth(
 	() => ({
@@ -199,7 +225,7 @@ setupAuth(
 		// restart setupAuth when the refresh settles and waste a token request.
 		isLoading: !serverSessionAuthorized && recoveryStatus === "refreshing",
 		isAuthenticated: serverSessionAuthorized,
-		fetchAccessToken: loginRenewal.fetchAccessToken,
+		fetchAccessToken,
 	}),
 	{ initialState: { isAuthenticated: untrack(() => serverSessionAuthorized) } },
 );
