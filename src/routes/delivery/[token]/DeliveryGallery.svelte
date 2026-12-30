@@ -59,10 +59,12 @@ function retryFailedPhotos() {
 	previewRetries.tryAgain();
 }
 let failedVideoId = $state<string>();
-/** Where a video stopped, so that it continues there. */
-let stoppedVideo: { id: string; at: number } | undefined;
-let continuedAt = 0;
+/** Where a video was cut off, until it has continued there. */
+let cutOffVideo: { id: string; at: number } | undefined;
+let videoPosition = 0;
+let videoFailures = $state(0);
 function connectionMayBeBack() {
+	if (document.hidden) return;
 	retryFailedPhotos();
 	failedVideoId = undefined;
 }
@@ -185,20 +187,30 @@ function handlePhotoError(event: Event, image: (typeof images)[number]) {
 	} else previewRetries.failed(image.previewUrl);
 }
 
+/** Safari answers 0 once a video has failed, so the position is noted while it plays. */
+function noteVideoPosition(event: Event & { currentTarget: HTMLVideoElement }) {
+	videoPosition = event.currentTarget.currentTime || videoPosition;
+}
+
 async function markVideoFailed(id: string, video: EventTarget) {
 	const focused = document.activeElement;
-	// A video that fails right where it continued starts from the beginning, in case that spot is broken.
-	if (video instanceof HTMLVideoElement && video.currentTime && video.currentTime !== continuedAt)
-		stoppedVideo = { id, at: video.currentTime };
+	if (video instanceof HTMLVideoElement) {
+		const at = video.currentTime || videoPosition;
+		// A damaged file starts from the beginning, or it would fail at the same spot again.
+		if (video.error?.code === MediaError.MEDIA_ERR_DECODE) cutOffVideo = undefined;
+		else if (at) cutOffVideo = { id, at };
+	}
 	failedVideoId = id;
+	videoFailures++;
 	await restoreLightboxFocus(focused);
 }
 
 function continueVideo(video: HTMLVideoElement, id: string) {
-	continuedAt = stoppedVideo?.id === id ? stoppedVideo.at : 0;
-	if (!continuedAt) return;
-	video.currentTime = continuedAt;
-	stoppedVideo = undefined;
+	if (cutOffVideo?.id === id) video.currentTime = cutOffVideo.at;
+}
+
+function videoContinued(id: string) {
+	if (cutOffVideo?.id === id) cutOffVideo = undefined;
 }
 
 function handleKeydown(e: KeyboardEvent) {
@@ -533,12 +545,15 @@ let favoriteCount = $derived(
 				{#if failedVideoId !== images[lightboxIndex]._id}
 					<!-- svelte-ignore a11y_media_has_caption -->
 					<video
-						src={images[lightboxIndex].previewUrl}
+						src={images[lightboxIndex].previewUrl + (videoFailures ? `#${videoFailures}` : "")}
 						controls
 						playsinline
 						preload="metadata"
 						aria-label={"Video preview: " + images[lightboxIndex].filename}
+						onloadstart={() => { videoPosition = 0; }}
 						onloadedmetadata={(event) => continueVideo(event.currentTarget, images[lightboxIndex]._id)}
+						onseeked={() => videoContinued(images[lightboxIndex]._id)}
+						ontimeupdate={noteVideoPosition}
 						onerror={(event) => void markVideoFailed(images[lightboxIndex]._id, event.currentTarget)}
 					></video>
 				{:else}

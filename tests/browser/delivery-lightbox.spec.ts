@@ -90,15 +90,20 @@ for (const focusPlayer of [true, false]) {
 
 const position = (page: Page) =>
 	page.locator(".lightbox video").evaluate((player: HTMLVideoElement) => player.currentTime);
+const connectionReturns = (page: Page) => page.evaluate(() => window.dispatchEvent(new Event("online")));
 /** Moves the open video and breaks it there, as a lost connection does. */
-async function cutOff(page: Page, at: number) {
+async function cutOff(page: Page, at: number, failure: { reportedPosition?: number; code?: number } = {}) {
 	const video = page.locator(".lightbox video");
 	await expect.poll(() => video.evaluate((player: HTMLVideoElement) => player.readyState)).toBeGreaterThan(0);
 	await video.evaluate((player: HTMLVideoElement, time) => {
 		player.currentTime = time;
 	}, at);
 	await expect.poll(() => position(page)).toBeCloseTo(at);
-	await video.dispatchEvent("error");
+	await video.evaluate((player: HTMLVideoElement, { reportedPosition, code }) => {
+		if (reportedPosition !== undefined) Object.defineProperty(player, "currentTime", { value: reportedPosition });
+		Object.defineProperty(player, "error", { value: { code: code ?? MediaError.MEDIA_ERR_NETWORK } });
+		player.dispatchEvent(new Event("error"));
+	}, failure);
 	await expect(page.getByText("video unavailable", { exact: true })).toBeVisible();
 }
 
@@ -112,7 +117,7 @@ for (const way of ["it is opened again", "the connection returns"]) {
 		if (way === "it is opened again") {
 			await page.keyboard.press("Escape");
 			await opener.click();
-		} else await page.evaluate(() => window.dispatchEvent(new Event("online")));
+		} else await connectionReturns(page);
 
 		await expect.poll(() => position(page)).toBeCloseTo(0.06);
 		// Only once: a later visit starts from the beginning.
@@ -122,18 +127,66 @@ for (const way of ["it is opened again", "the connection returns"]) {
 	});
 }
 
-test("a video that fails right where it continued starts from the beginning", async ({ page }) => {
+test("a cut-off video keeps its place when the browser forgets the position", async ({ page }) => {
 	await page.goto("/?fixture=delivery-downloads&video&filename=ceremony.mp4");
 	await page.getByRole("button", { name: "View item 1 of 4", exact: true }).click();
-	const back = () => page.evaluate(() => window.dispatchEvent(new Event("online")));
-	await cutOff(page, 0.06);
-	await back();
+	await cutOff(page, 0.06, { reportedPosition: 0 });
+	await connectionReturns(page);
 	await expect.poll(() => position(page)).toBeCloseTo(0.06);
-	await page.locator(".lightbox video").dispatchEvent("error");
+});
+
+test("a cut-off video keeps its place when it fails again before it could continue", async ({ page }) => {
+	await page.goto("/?fixture=delivery-downloads&video&filename=ceremony.mp4");
+	await page.getByRole("button", { name: "View item 1 of 4", exact: true }).click();
+	await cutOff(page, 0.06);
+	// The next player fails before it knows the video, as on a signal that is barely there.
+	await page.evaluate(() => {
+		const failOnce = (event: Event) => {
+			window.removeEventListener("loadstart", failOnce, true);
+			event.target?.dispatchEvent(new Event("error"));
+		};
+		window.addEventListener("loadstart", failOnce, true);
+	});
+	await connectionReturns(page);
 	await expect(page.getByText("video unavailable", { exact: true })).toBeVisible();
-	await back();
-	await expect(page.locator(".lightbox video")).toBeVisible();
-	await expect.poll(() => position(page)).toBe(0);
+	await connectionReturns(page);
+	await expect.poll(() => position(page)).toBeCloseTo(0.06);
+});
+
+test("one video never continues at the place of another", async ({ page }) => {
+	await page.goto("/?fixture=delivery-downloads&video&filename=ceremony.mp4");
+	await page.getByRole("button", { name: "View item 1 of 4", exact: true }).click();
+	await cutOff(page, 0.06);
+	const video = page.locator(".lightbox video");
+	await page.getByRole("button", { name: "Next image" }).click();
+	await expect.poll(() => video.evaluate((player: HTMLVideoElement) => player.readyState)).toBeGreaterThan(0);
+	expect(await position(page)).toBe(0);
+	await page.getByRole("button", { name: "Previous image" }).click();
+	await expect.poll(() => position(page)).toBeCloseTo(0.06);
+});
+
+test("a damaged video starts from the beginning", async ({ page }) => {
+	await page.goto("/?fixture=delivery-downloads&video&filename=ceremony.mp4");
+	await page.getByRole("button", { name: "View item 1 of 4", exact: true }).click();
+	await cutOff(page, 0.06, { code: 3 });
+	await connectionReturns(page);
+	const video = page.locator(".lightbox video");
+	await expect.poll(() => video.evaluate((player: HTMLVideoElement) => player.readyState)).toBeGreaterThan(0);
+	expect(await position(page)).toBe(0);
+});
+
+test("a video is not tried again while its tab is hidden", async ({ page }) => {
+	await page.goto("/?fixture=delivery-downloads&video&filename=ceremony.mp4");
+	await page.getByRole("button", { name: "View item 1 of 4", exact: true }).click();
+	await cutOff(page, 0.06);
+	const show = (hidden: boolean) => page.evaluate((value) => {
+		Object.defineProperty(document, "hidden", { configurable: true, value });
+		document.dispatchEvent(new Event("visibilitychange"));
+	}, hidden);
+	await show(true);
+	await expect(page.getByText("video unavailable", { exact: true })).toBeVisible();
+	await show(false);
+	await expect.poll(() => position(page)).toBeCloseTo(0.06);
 });
 
 for (const scenario of cases) {
