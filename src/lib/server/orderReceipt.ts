@@ -3,8 +3,15 @@ import type { Resend } from "resend";
 import { api } from "$convex/api";
 import type { Id } from "$convex/dataModel";
 import { logStructured } from "$lib/server/logger";
-import { sendAdminNotification, sendCustomerConfirmation } from "$lib/server/webhookEmails";
+import {
+	sendAdminNotification,
+	sendCustomerConfirmation,
+	TemporaryEmailError,
+} from "$lib/server/webhookEmails";
 import { getWebhookSecret } from "$lib/server/webhookSecret";
+
+const DELIVERY_LIMIT_MS = 5_000;
+const RETRY_DELAY_MS = 1_000;
 
 export class OrderReceiptRetryableError extends Error {}
 
@@ -32,12 +39,22 @@ export async function sendOrderReceipt(
 		});
 	}
 	if (receipt.kind !== "send") return;
+	const deadline = Date.now() + DELIVERY_LIMIT_MS;
 	const delivery = Promise.allSettled(
 		(["customer", "admin"] as const).map(async (audience) => {
 			if (!receipt[audience]) return;
 			if (Date.now() >= receipt.expiresAt) throw new Error("Receipt retry window expired");
 			const send = audience === "customer" ? sendCustomerConfirmation : sendAdminNotification;
-			await send(resend, input, `order-receipt-${audience}:${input.session.id}`);
+			const deliver = () => send(resend, input, `order-receipt-${audience}:${input.session.id}`);
+			try {
+				await deliver();
+			} catch (cause) {
+				if (!(cause instanceof TemporaryEmailError)) throw cause;
+				if (Date.now() + RETRY_DELAY_MS >= deadline) throw cause;
+				await new Promise((resolve) => setTimeout(resolve, RETRY_DELAY_MS));
+				// The same key makes this safe even if the first try was accepted and its answer lost.
+				await deliver();
+			}
 			if (!(await convex.mutation(api.orders.completeOrderReceipt, { ...args, audience }))) {
 				throw new Error("Receipt delivery acknowledgement failed");
 			}
@@ -57,7 +74,7 @@ export async function sendOrderReceipt(
 		new Promise<PromiseSettledResult<void>[]>((resolve) => {
 			timer = setTimeout(
 				() => resolve([{ status: "rejected", reason: new Error("Receipt delivery timed out") }]),
-				5_000,
+				DELIVERY_LIMIT_MS,
 			);
 		}),
 	]).finally(() => clearTimeout(timer));
