@@ -1,4 +1,6 @@
 <script lang="ts">
+import { untrack } from "svelte";
+import { SvelteSet } from "svelte/reactivity";
 import { ChevronLeftIcon, ChevronRightIcon, XIcon } from "@lucide/svelte";
 import { trapFocus } from "$lib/utils/focusTrap";
 import { openModal } from "$lib/utils/openModal";
@@ -18,10 +20,13 @@ let {
 	images = [],
 	currentIndex = 0,
 	onClose,
+	pagePicture,
 }: {
 	images: GalleryImage[];
 	currentIndex: number;
 	onClose: () => void;
+	/** The page's own picture of a photo. Shown while the large file loads. */
+	pagePicture?: (index: number) => HTMLImageElement | undefined;
 } = $props();
 
 // Track a local offset from the currentIndex prop rather than mirroring it
@@ -50,18 +55,69 @@ function imageSizes(image: GalleryImage | undefined) {
 		? `min(calc(100vw - 16px), calc((100dvh - 108px) * ${image.fullWidth / image.fullHeight}))` : "100vw";
 }
 
+/** Addresses of the large files that have arrived. */
+const arrived = new SvelteSet<string>();
+
+/**
+ * The entry of the photo's own `srcset` that the page already shows. Drawn with the same `sizes`,
+ * it fills the same box as the large file, and it costs no request.
+ */
+function loadedCandidate(image: GalleryImage | undefined, picture: HTMLImageElement | undefined) {
+	if (!image?.srcset || !image.fullWidth || !image.fullHeight) return;
+	if (!picture?.complete || !picture.naturalWidth) return;
+	const height = (picture.naturalWidth * image.fullHeight) / image.fullWidth;
+	if (Math.abs(picture.naturalHeight - height) > 1) return;
+	return image.srcset.split(", ").find((entry) => entry.startsWith(`${picture.currentSrc} `));
+}
+
+const srcset = $derived.by(() => {
+	const image = images[index];
+	const small = arrived.has(getImageUrl(image))
+		? undefined
+		: loadedCandidate(image, pagePicture?.(index));
+	return small ?? image?.srcset;
+});
+
+function requestLarge(image: GalleryImage, priority: "high" | "auto") {
+	const large = new Image();
+	large.fetchPriority = priority;
+	large.sizes = imageSizes(image);
+	if (image.srcset) large.srcset = image.srcset;
+	large.src = getImageUrl(image);
+	return large;
+}
+
+// One large file at a time: the photo asked for, then the next one, then the previous one.
 $effect(() => {
-	if (images.length < 2) return;
-	const preloadIndexes = [
-		(index + 1) % images.length,
-		(index - 1 + images.length) % images.length,
-	];
-	preloadIndexes.forEach((i) => {
-		const img = new Image();
-		img.sizes = imageSizes(images[i]);
-		if (images[i]?.srcset) img.srcset = images[i].srcset;
-		img.src = getImageUrl(images[i]);
-	});
+	const image = images[index];
+	if (!image) return;
+	const waiting =
+		images.length > 1
+			? [images[(index + 1) % images.length], images[(index - 1 + images.length) % images.length]]
+			: [];
+	let current = true;
+	function preloadNeighbour() {
+		const neighbour = current ? waiting.shift() : undefined;
+		if (!neighbour) return;
+		const large = requestLarge(neighbour, "auto");
+		large.onload = () => {
+			arrived.add(getImageUrl(neighbour));
+			preloadNeighbour();
+		};
+		large.onerror = preloadNeighbour;
+	}
+	const url = getImageUrl(image);
+	const large = requestLarge(image, "high");
+	large.onload = large.onerror = preloadNeighbour;
+	// Decoded before it is shown, so no empty frame separates the two files. A photo that fails
+	// gives up its small picture too, and shows its description like any other broken picture.
+	if (!untrack(() => arrived.has(url))) {
+		const show = () => arrived.add(url);
+		large.decode().then(show, show);
+	}
+	return () => {
+		current = false;
+	};
 });
 
 function next() {
@@ -120,7 +176,7 @@ function handleTouchEnd() {
     {#if images.length}
     <img
       src={getImageUrl(images[index])}
-      srcset={images[index]?.srcset} sizes={imageSizes(images[index])}
+      {srcset} sizes={imageSizes(images[index])}
       width={images[index]?.fullWidth ?? images[index]?.width} height={images[index]?.fullHeight ?? images[index]?.height}
       decoding="async"
       alt={images[index]?.alt || `Gallery image ${index + 1} of ${images.length}`}
