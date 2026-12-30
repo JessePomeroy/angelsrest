@@ -178,10 +178,15 @@ async function signOutOfRecovery() {
 // continue through the `/api/admin/mutation` HTTP proxy — the
 // duplication is intentional belt-and-suspenders, and keeps the
 // mutation path cookie-only for defence-in-depth.
+//
+// Better Auth makes a new token for every request, so the first one is good for
+// its full 15 minutes. `initialAuthTokenReuse` renews it just before it ends.
+// Without it Convex asks for a second token at once, and if both carry the same
+// second it never plans a renewal and drops the connection when the token ends.
 const loginRenewal = createLoginRenewal(() =>
 	authClient.convex.token({ fetchOptions: { timeout: TOKEN_REQUEST_TIMEOUT_MS } }),
 );
-const convexClient = setupConvex(PUBLIC_CONVEX_URL);
+const convexClient = setupConvex(PUBLIC_CONVEX_URL, { initialAuthTokenReuse: true });
 setupAuth(
 	() => ({
 		// Check the session first. Reading recoveryStatus once authorized would
