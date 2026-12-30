@@ -460,7 +460,9 @@ describe("saving changes to a draft in place", () => {
 	type Draft = {
 		title?: string;
 		slug: string;
-		placements: ReturnType<typeof placement>[];
+		placements: (Omit<ReturnType<typeof placement>, "focalPoint"> & {
+			focalPoint?: { x: number; y: number };
+		})[];
 	};
 
 	async function openGallery() {
