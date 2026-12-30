@@ -149,7 +149,7 @@ describe("gallery folder downloads", () => {
 		expect(writes).toHaveLength(1);
 		expect(writes[0].closed).toBe(false);
 		expect(writes[0].aborted).toBe(true);
-		expect(progress).not.toHaveBeenCalled();
+		expect(progress).not.toHaveBeenCalledWith(expect.objectContaining({ completed: 1 }));
 		expect(win.fetch).toHaveBeenCalledTimes(1);
 	});
 
@@ -174,7 +174,7 @@ describe("gallery folder downloads", () => {
 	});
 
 	it("surfaces failed direct downloads", async () => {
-		const { win } = createDirectoryPickerWindow(new Response("forbidden", { status: 403 }));
+		const { win } = createDirectoryPickerWindow(new Response("missing", { status: 404 }));
 
 		await expect(
 			saveGalleryImagesToDirectory({ images: [images[0]], window: win }),

@@ -316,7 +316,7 @@ export async function saveGalleryImagesToDirectory({
 		const chosen = await inTurn(chooseName);
 		const file = fileRequest(image.downloadUrl, transfer);
 		const failure = () => new Error(`Failed to download ${image.filename}.`);
-		const response = await fetchGalleryFile(file);
+		const response = await fetchGalleryFile(file, undefined, failure);
 		if (response.status !== 200) throw failure();
 
 		const { filename, handle } = await inTurn(async () => {
@@ -353,5 +353,9 @@ export async function saveGalleryImagesToDirectory({
 	};
 
 	const missing = images.filter((image) => !kept.has(image));
+	// The first photo can take a while, so say that the folder was accepted.
+	if (missing[0] && completed === 0) {
+		onProgress?.({ completed, total: images.length, filename: missing[0].filename });
+	}
 	await saveSeveral({ images: missing, onConnection, save, signal });
 }

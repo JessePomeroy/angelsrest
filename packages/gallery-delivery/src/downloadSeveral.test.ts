@@ -248,6 +248,7 @@ describe("saving several photos at once", () => {
 		}
 		await outcome;
 		expect(progress).toEqual([
+			[0, "photo-0.jpg"],
 			[1, "photo-0.jpg"],
 			[2, "photo-1.jpg"],
 			[3, "photo-2.jpg"],
@@ -277,7 +278,7 @@ describe("saving several photos at once", () => {
 		});
 		await tick(60_000);
 		expect(requested).toHaveLength(7);
-		expect(progress).toHaveLength(3);
+		expect(progress.at(-1)).toEqual([3, "photo-2.jpg"]);
 	});
 
 	it("lets earlier photos finish when one fails, and stops the later ones at once", async () => {
@@ -307,11 +308,41 @@ describe("saving several photos at once", () => {
 	it("reports the first failing photo in gallery order when several fail", async () => {
 		const { fillUp, outcome, transfer } = setup(12);
 		await fillUp();
-		transfer(5).answer(403);
+		transfer(5).answer(404);
 		await tick();
-		transfer(3).answer(403);
+		transfer(3).answer(404);
 		expect(await outcome).toEqual(new Error("Failed to download photo-3.jpg."));
 	});
+
+	it.each([403, 408, 429, 500, 503])("asks again after one %s instead of stopping the whole save", async (status) => {
+		const { contents, fillUp, outcome, requested, textOf, transfer } = setup(6);
+		await fillUp();
+		transfer(3).answer(status);
+		for (const index of [4, 5]) transfer(index).finish();
+		await tick(400);
+		expect(requested).toHaveLength(6);
+		await tick(200);
+		expect(requested).toEqual([0, 1, 2, 3, 4, 5, 3]);
+		transfer(3).finish();
+		expect(await outcome).toBe("saved");
+		expect(contents()["photo-3.jpg"]).toBe(textOf(3));
+	});
+
+	it.each([[403, 3], [503, 7], [404, 1]])(
+		"stops after a lasting %s, having asked %i times",
+		async (status, times) => {
+			const { contents, outcome, requested, transfer } = setup(5);
+			for (let time = 0; time < times; time++) {
+				await tick();
+				transfer(0).answer(status);
+				await tick(16_000);
+			}
+			expect(await outcome).toEqual(new Error("Failed to download photo-0.jpg."));
+			await tick(60_000);
+			expect(requested).toHaveLength(times);
+			expect(contents()).toEqual({});
+		},
+	);
 
 	it("cancels while an earlier photo finishes after a failure", async () => {
 		const { controller, fillUp, open, outcome, transfer } = setup(12);
