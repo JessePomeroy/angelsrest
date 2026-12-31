@@ -6,6 +6,7 @@ import {
 	asPostRevisionPayload,
 	assertPostDocument,
 	assertPostRevisionOwnership,
+	contentRevisionId,
 	listPostDocuments,
 	loadPostRevision,
 } from "./postContentGraph";
@@ -29,7 +30,7 @@ function toEditorRevision(
 ) {
 	if (!loaded) return null;
 	return {
-		revisionId: loaded.revision._id,
+		revisionId: contentRevisionId(loaded.revision),
 		schemaVersion: loaded.revision.schemaVersion,
 		draft: loaded.draft,
 		source: loaded.revision.source,
@@ -76,7 +77,7 @@ async function getRevisionHeader(
 	assertPostRevisionOwnership(revision, document);
 	const payload = asPostRevisionPayload(revision.payload);
 	return {
-		revisionId: revision._id,
+		revisionId: contentRevisionId(revision),
 		title: payload.title ?? "",
 		format: payload.format ?? null,
 		presentation: payload.presentation ?? null,

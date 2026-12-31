@@ -219,6 +219,31 @@ export const catalogProductGraphV2PublicValidator = v.object({
 	})),
 });
 
+const catalogShopCardImageValidator = v.object({
+	assetId: v.string(),
+	width: v.number(),
+	height: v.number(),
+});
+
+/** What one card on a shop index shows. Everything else stays on the product page. */
+export const catalogShopCardValidator = v.object({
+	productKind: catalogProductKindValidator,
+	title: v.string(),
+	slug: v.string(),
+	featured: v.boolean(),
+	orderRank: v.union(v.string(), v.null()),
+	startingPriceCents: v.number(),
+	image: catalogShopCardImageValidator,
+	printSet: v.union(
+		v.object({
+			description: v.union(v.string(), v.null()),
+			memberAssetIds: v.array(v.string()),
+		}),
+		v.null(),
+	),
+});
+
+export type CatalogShopCard = Infer<typeof catalogShopCardValidator>;
 export type CatalogProductGraphV2Draft = Infer<typeof catalogProductGraphV2DraftValidator>;
 export type CatalogGraphV2Variant = Infer<typeof catalogGraphV2VariantValidator>;
 export type CatalogGraphV2PrivateAssetRelation = Infer<
@@ -302,7 +327,9 @@ function assertUnique(values: readonly string[], label: string) {
 	if (new Set(values).size !== values.length) throw new Error(`${label} must be unique`);
 }
 
-function validateVariants(draft: CatalogProductGraphV2Draft) {
+type DraftVariants = Pick<CatalogProductGraphV2Draft, "variants">;
+
+export function validateCatalogProductGraphV2Variants(draft: DraftVariants) {
 	if (
 		draft.variants.length < 1
 		|| draft.variants.length > CATALOG_PRODUCT_GRAPH_V2_LIMITS.variantsPerRevision
@@ -338,7 +365,7 @@ function validateVariants(draft: CatalogProductGraphV2Draft) {
 	assertUnique(optionCombinations, "Material and size combinations");
 }
 
-function validateFixedPriceVariant(draft: CatalogProductGraphV2Draft) {
+export function validateCatalogProductGraphV2FixedPriceVariant(draft: DraftVariants) {
 	const [variant] = draft.variants;
 	if (
 		draft.variants.length !== 1
@@ -555,7 +582,7 @@ export function validateCatalogProductGraphV2Draft(draft: CatalogProductGraphV2D
 		"Shop order rank",
 	);
 
-	validateVariants(draft);
+	validateCatalogProductGraphV2Variants(draft);
 	validateWebMedia(draft);
 	if (
 		draft.productKind === "zine"
@@ -563,7 +590,7 @@ export function validateCatalogProductGraphV2Draft(draft: CatalogProductGraphV2D
 		|| draft.productKind === "tapestry"
 		|| draft.productKind === "merchandise"
 		|| draft.productKind === "digital_download"
-	) validateFixedPriceVariant(draft);
+	) validateCatalogProductGraphV2FixedPriceVariant(draft);
 	if (draft.productKind === "print" || draft.productKind === "print_set") {
 		validatePrintOptions(draft);
 	}

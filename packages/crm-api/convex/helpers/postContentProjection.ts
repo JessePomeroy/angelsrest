@@ -8,6 +8,7 @@ import {
 import {
 	asPostRevisionPayload,
 	assertPostRevisionOwnership,
+	contentRevisionId,
 	getReadyPostAssets,
 	loadPostRevision,
 	requirePostDraftRelations,
@@ -106,7 +107,7 @@ export async function projectPublishedPostDetail(
 		published.authorSource,
 	);
 	return {
-		revisionId: loaded.revision._id,
+		revisionId: contentRevisionId(loaded.revision),
 		publishedAt: document.publishedAt ?? loaded.revision.createdAt,
 		payload: {
 			kind: "post" as const,
@@ -291,7 +292,7 @@ export async function projectPublishedPostSummary(
 		: undefined;
 	if (mainMedia[0] && !mainAsset) throw new Error("Published Post main asset not found");
 	return {
-		revisionId: revision._id,
+		revisionId: contentRevisionId(revision),
 		rank: document.rank,
 		publishedAt: document.publishedAt ?? revision.createdAt,
 		payload: {

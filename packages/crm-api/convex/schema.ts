@@ -379,11 +379,16 @@ export default defineSchema({
 		.index("by_siteUrl_and_kind_and_slug", ["siteUrl", "kind", "slug"])
 		.index("by_documentId_and_createdAt", ["documentId", "createdAt"]),
 
-	// Immutable revisions keep drafts and published values auditable. The
-	// payload union remains explicit rather than accepting arbitrary content.
+	// Published revisions are immutable, and so is every draft without
+	// `latestSaveId`. The payload union remains explicit rather than accepting
+	// arbitrary content.
 	contentRevisions: defineTable({
 		siteUrl: v.string(),
 		documentId: v.id("contentDocuments"),
+		// Saving may update a Post draft's row in place until it is published. Holds the
+		// id handed out for its latest save, which the editor compares to detect a
+		// conflict. Rows without it are never changed after they are written.
+		latestSaveId: v.optional(v.id("contentRevisions")),
 		kind: contentKindValidator,
 		schemaVersion: v.literal(1),
 		payload: contentRevisionPayloadValidator,
@@ -2001,7 +2006,8 @@ export default defineSchema({
 		.index("by_gallery", ["galleryId"]),
 
 	// Token-scoped throttling prevents online password guessing. A successful
-	// verification clears the row; lockouts expire automatically by timestamp.
+	// verification clears the row; lockouts expire automatically by timestamp, and
+	// rows older than the current verifier's updatedAt no longer count.
 	galleryPasswordAttempts: defineTable({
 		portalTokenId: v.id("portalTokens"),
 		failures: v.number(),

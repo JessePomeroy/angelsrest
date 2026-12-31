@@ -12,6 +12,7 @@ import {
 	insertCatalogProductGraphV2Revision,
 	loadCatalogProductGraphV2Revision,
 	loadCatalogProductGraphV2RevisionSummary,
+	loadCatalogProductGraphV2ShopCard,
 	normalizeCatalogProductGraphV2DraftAssets,
 	projectCatalogProductGraphV2ForEditor,
 	projectCatalogProductGraphV2Public,
@@ -26,6 +27,7 @@ import {
 	type CatalogGraphV2PrivateAssetRelation,
 	type CatalogGraphV2PrivateAssetReplacement,
 	type CatalogProductGraphV2Draft,
+	type CatalogShopCard,
 	validateCatalogProductGraphV2Draft,
 } from "./catalogProductGraphValidators";
 import {
@@ -609,7 +611,12 @@ type CatalogPublicationCas = {
 	expectedUpdatedAt: number;
 };
 
-const CATALOG_PUBLIC_PRODUCT_CAP = 40;
+const CATALOG_PUBLIC_PRODUCT_CAP = 100;
+// Client sites still read `listPublished`, which loads every photo and private file of
+// every product in one query. Convex stops a query at 4,096 index ranges. Any 40 products
+// fit; past that, publishing adds up what the shop would need.
+const CATALOG_PUBLIC_UNCOUNTED_PRODUCTS = 40;
+const CATALOG_PUBLIC_RANGE_BUDGET = 3_500;
 const CATALOG_PUBLICATION_CONFLICT = "Catalog publication conflict: reload before retrying";
 const CATALOG_PUBLIC_UNAVAILABLE = "Catalog public reads are unavailable";
 
@@ -688,15 +695,32 @@ async function loadPublishedCatalogProductHeaders(
 		.take(CATALOG_PUBLIC_PRODUCT_CAP + 1);
 }
 
+/** Index ranges `listPublished` reads for one product, including a newer draft. */
+function publicListRanges(revision: Doc<"catalogProductRevisions"> | null) {
+	if (revision?.schemaVersion !== 2) return 0;
+	return 15
+		+ revision.webMediaCount
+		+ 2 * (revision.printSourceCount + revision.digitalFileCount);
+}
+
 async function requireCatalogPublicationCapacity(
 	ctx: MutationCtx,
 	product: CatalogGraphV2Product,
+	revision: Doc<"catalogProductRevisions">,
 ) {
-	// Republishing replaces one existing public pointer and does not grow the
-	// published set. Only a first publication needs a capacity reservation.
-	if (product.publishedRevisionId !== undefined) return;
 	const published = await loadPublishedCatalogProductHeaders(ctx, product.siteUrl);
-	if (published.length >= CATALOG_PUBLIC_PRODUCT_CAP) {
+	// Republishing replaces this product's own place in the shop.
+	const others = published.filter(({ _id }) => _id !== product._id);
+	if (others.length >= CATALOG_PUBLIC_PRODUCT_CAP) {
+		throw new Error("Catalog public product limit exceeded");
+	}
+	if (others.length < CATALOG_PUBLIC_UNCOUNTED_PRODUCTS) return;
+	const revisions = await mapCatalogGraphListInBatches(others, async ({ publishedRevisionId }) =>
+		publishedRevisionId ? await ctx.db.get(publishedRevisionId) : null
+	);
+	const ranges = [revision, ...revisions]
+		.reduce((total, value) => total + publicListRanges(value), 0);
+	if (ranges > CATALOG_PUBLIC_RANGE_BUDGET) {
 		throw new Error("Catalog public product limit exceeded");
 	}
 }
@@ -744,7 +768,7 @@ export async function publishCatalogProductGraphV2Draft(
 	if (!draft) publicationConflict();
 	projectCatalogProductGraphV2Public(draft);
 	await proveTenantWideCatalogIdentity(ctx, product);
-	await requireCatalogPublicationCapacity(ctx, product);
+	await requireCatalogPublicationCapacity(ctx, product, draft.revision);
 	const timestamp = nextPublicationTimestamp(product);
 	await ctx.db.patch(product._id, {
 		publishedRevisionId: draft.revision._id,
@@ -804,28 +828,21 @@ function ordinalCompare(left: string, right: string) {
 	return left < right ? -1 : left > right ? 1 : 0;
 }
 
-function comparePublishedCatalogProducts(
-	left: Awaited<ReturnType<typeof projectPublishedCatalogProduct>>,
-	right: Awaited<ReturnType<typeof projectPublishedCatalogProduct>>,
-) {
-	if (left.shopPlacement.featured !== right.shopPlacement.featured) {
-		return left.shopPlacement.featured ? -1 : 1;
-	}
-	const leftRank = left.shopPlacement.orderRank;
-	const rightRank = right.shopPlacement.orderRank;
+type CatalogShopOrder = { featured: boolean; orderRank: string | null; slug: string };
+
+function compareShopOrder(left: CatalogShopOrder, right: CatalogShopOrder) {
+	if (left.featured !== right.featured) return left.featured ? -1 : 1;
+	const leftRank = left.orderRank;
+	const rightRank = right.orderRank;
 	if ((leftRank === null) !== (rightRank === null)) return leftRank === null ? 1 : -1;
 	const rankOrder = leftRank !== null && rightRank !== null
 		? ordinalCompare(leftRank, rightRank)
 		: 0;
-	return rankOrder
-		|| ordinalCompare(left.slug, right.slug)
-		|| ordinalCompare(left.productId, right.productId);
+	return rankOrder || ordinalCompare(left.slug, right.slug);
 }
 
-export async function listPublishedCatalogProductGraphsV2(
-	ctx: QueryCtx,
-	siteUrl: string,
-) {
+/** Published products of the kinds this site may sell, before any graph read. */
+async function loadPublicCatalogProducts(ctx: QueryCtx, siteUrl: string) {
 	if (await isPublicSiteOffline(ctx, siteUrl)) return [];
 	const enabledKinds = await loadPublicCatalogProductKinds(ctx, siteUrl);
 	const rows = await loadPublishedCatalogProductHeaders(ctx, siteUrl);
@@ -833,19 +850,53 @@ export async function listPublishedCatalogProductGraphsV2(
 		throw new Error("Catalog public product limit exceeded");
 	}
 	const enabledKindSet = new Set(enabledKinds);
-	const published = rows
+	return rows
 		.filter((value) => enabledKindSet.has(value.productKind))
 		.map((value) => {
 			const product = requireCatalogProductGraphV2Product(value);
 			assertCatalogPublicationHeader(product);
 			return product;
 		});
+}
+
+export async function listPublishedCatalogProductGraphsV2(
+	ctx: QueryCtx,
+	siteUrl: string,
+) {
 	const projected = await mapCatalogGraphListInBatches(
-		published,
+		await loadPublicCatalogProducts(ctx, siteUrl),
 		async (product) => await projectPublishedCatalogProduct(ctx, product),
 		CATALOG_PUBLIC_PROJECTION_BATCH,
 	);
-	return projected.sort(comparePublishedCatalogProducts);
+	return projected.sort((left, right) =>
+		compareShopOrder(
+			{ ...left.shopPlacement, slug: left.slug },
+			{ ...right.shopPlacement, slug: right.slug },
+		)
+		|| ordinalCompare(left.productId, right.productId)
+	);
+}
+
+async function projectCatalogShopCard(ctx: QueryCtx, product: CatalogGraphV2Product) {
+	await proveTenantWideCatalogIdentity(ctx, product);
+	const [draft, published] = await Promise.all([
+		loadCatalogProductGraphV2RevisionSummary(ctx, product, product.draftRevisionId),
+		loadCatalogProductGraphV2ShopCard(ctx, product, product.publishedRevisionId),
+	]);
+	assertCatalogGraphV2ProductLifecycle(product, draft, published?.revision ?? null);
+	if (!published) throw new Error("Catalog published revision not found");
+	return published.card;
+}
+
+/** Cards for the products on sale now, in the same order as the full public list. */
+export async function listCatalogShopCards(ctx: QueryCtx, siteUrl: string) {
+	const cards = await mapCatalogGraphListInBatches(
+		await loadPublicCatalogProducts(ctx, siteUrl),
+		async (product) => await projectCatalogShopCard(ctx, product),
+	);
+	return cards
+		.filter((card): card is CatalogShopCard => card !== null)
+		.sort(compareShopOrder);
 }
 
 export async function getPublishedCatalogProductGraphV2BySlug(

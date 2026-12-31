@@ -19,6 +19,7 @@ import { openModal } from "$lib/utils/openModal";
 import type { PageData } from "./$types";
 import { createGalleryCollection, displayPageImages, type ImageSelection } from "./collection.svelte";
 import { createLightboxPreviews } from "./lightboxPreviews";
+import { createPhotoRetries } from "./photoRetries";
 
 let { data }: { data: PageData } = $props();
 const client = useConvexClient();
@@ -41,16 +42,32 @@ $effect(() => {
 	lightboxIntent++;
 	lightboxIndex = -1;
 	favoriteState = createGalleryFavoriteState();
-	failedThumbnailIds = new Set();
-	failedPreviewIds = new Set();
+	thumbnailRetries.clear();
+	previewRetries.clear();
+	failedVideoId = undefined;
 	readyDownload = null;
 	resolvingDownload = false;
 });
 let lightboxIndex = $state(-1);
 let lightboxOpen = $derived(lightboxIndex >= 0);
 const downloads = createDeliveryDownloads(() => data);
-let failedThumbnailIds = $state(new Set<string>());
-let failedPreviewIds = $state(new Set<string>());
+const thumbnailRetries = createPhotoRetries();
+const previewRetries = createPhotoRetries();
+onDestroy(() => { thumbnailRetries.clear(); previewRetries.clear(); });
+function retryFailedPhotos() {
+	thumbnailRetries.tryAgain();
+	previewRetries.tryAgain();
+}
+let failedVideoId = $state<string>();
+/** Where a video was cut off, until it has continued there. */
+let cutOffVideo: { id: string; at: number } | undefined;
+let videoPosition = 0;
+let videoFailures = $state(0);
+function connectionMayBeBack() {
+	if (document.hidden) return;
+	retryFailedPhotos();
+	failedVideoId = undefined;
+}
 let galleryView = $state<"grid" | "list">("grid");
 let galleryItems = $state<HTMLDivElement>();
 const visibleImages = $derived(images.slice(0, collection.visibleCount));
@@ -119,11 +136,12 @@ onDestroy(previews.clear);
 
 function photoPreviewUrl(index: number) {
 	const image = images[index];
-	return image?.canPreview && !image.isVideo && !failedPreviewIds.has(image._id) ? image.previewUrl : undefined;
+	return image?.canPreview && !image.isVideo && !previewRetries.status(image.previewUrl) ? image.previewUrl : undefined;
 }
 
 function openLightbox(index: number) {
 	lightboxIntent++;
+	failedVideoId = undefined;
 	lightboxDirection = 1;
 	lightboxIndex = index;
 	requestAnimationFrame(() => {
@@ -145,6 +163,7 @@ async function moveLightbox(direction: -1 | 1) {
 	if (!next || disposed || source !== data || intent !== lightboxIntent || lightboxIndex !== from) return;
 	const focused = document.activeElement;
 	lightboxIntent++;
+	failedVideoId = undefined;
 	lightboxDirection = direction;
 	lightboxIndex = nextIndex;
 	await restoreLightboxFocus(focused);
@@ -152,7 +171,7 @@ async function moveLightbox(direction: -1 | 1) {
 
 async function restoreLightboxFocus(focused: Element | null) {
 	await tick();
-	// Navigation and failed previews can remove the focused control.
+	// Navigation and failed videos can remove the focused control.
 	// Keep keyboard input in the lightbox when the focused element was removed.
 	if (lightboxEl && focused && !focused.isConnected && document.activeElement === document.body) {
 		lightboxEl.querySelector<HTMLElement>(".lb-close")?.focus();
@@ -165,13 +184,33 @@ function handlePhotoError(event: Event, image: (typeof images)[number]) {
 		// Safari reuses the failed request unless the source is cleared first.
 		photo.removeAttribute("src");
 		photo.src = image.previewUrl;
-	} else void markPreviewFailed(image._id);
+	} else previewRetries.failed(image.previewUrl);
 }
 
-async function markPreviewFailed(imageId: string) {
+/** Safari answers 0 once a video has failed, so the position is noted while it plays. */
+function noteVideoPosition(event: Event & { currentTarget: HTMLVideoElement }) {
+	videoPosition = event.currentTarget.currentTime || videoPosition;
+}
+
+async function markVideoFailed(id: string, video: EventTarget) {
 	const focused = document.activeElement;
-	failedPreviewIds = markFailed(failedPreviewIds, imageId);
+	if (video instanceof HTMLVideoElement) {
+		const at = video.currentTime || videoPosition;
+		// A damaged file starts from the beginning, or it would fail at the same spot again.
+		if (video.error?.code === MediaError.MEDIA_ERR_DECODE) cutOffVideo = undefined;
+		else if (at) cutOffVideo = { id, at };
+	}
+	failedVideoId = id;
+	videoFailures++;
 	await restoreLightboxFocus(focused);
+}
+
+function continueVideo(video: HTMLVideoElement, id: string) {
+	if (cutOffVideo?.id === id) video.currentTime = cutOffVideo.at;
+}
+
+function videoContinued(id: string) {
+	if (cutOffVideo?.id === id) cutOffVideo = undefined;
 }
 
 function handleKeydown(e: KeyboardEvent) {
@@ -232,10 +271,6 @@ function clearSelection() {
 	collection.clearSelection();
 }
 
-function markFailed(set: Set<string>, imageId: string) {
-	return new Set(set).add(imageId);
-}
-
 let resolvingDownload = $state(false);
 let readyDownload = $state.raw<{ images: typeof data.images; name: string; message: string } | null>(null);
 async function downloadSelection(selection: ImageSelection, message: string, name = data.gallery.name) {
@@ -284,7 +319,15 @@ let favoriteCount = $derived(
 );
 </script>
 
-<svelte:window onpagehide={previews.clear} />
+<svelte:window onpagehide={previews.clear} ononline={connectionMayBeBack} />
+<svelte:document onvisibilitychange={connectionMayBeBack} />
+
+{#snippet failedThumbnail(image: (typeof images)[number])}
+	{@const unavailable = thumbnailRetries.status(image.thumbUrl) === "unavailable"}
+	<span class="file-tile" class:waiting={!unavailable} aria-label={image.filename} {@attach thumbnailRetries.watch(image.thumbUrl)}>
+		{#if unavailable}<span>image unavailable</span>{/if}
+	</span>
+{/snippet}
 
 <div class="gallery-page">
 	<header class="gallery-header">
@@ -379,19 +422,20 @@ let favoriteCount = $derived(
 					<button class="image-btn" onclick={() => openLightbox(i)} aria-label={"View item " + (i + 1) + " of " + totalCount}>
 						{#if image.isVideo}
 							<span class="file-tile" aria-label={image.filename}><span>video</span></span>
-						{:else if image.canPreview && !failedThumbnailIds.has(image._id)}
+						{:else if image.canPreview && !thumbnailRetries.status(image.thumbUrl)}
 							<img
 								src={image.thumbUrl}
 								alt=""
 								draggable="false"
 								loading={i < 6 ? "eager" : "lazy"}
 								decoding="async"
-								onerror={() => failedThumbnailIds = markFailed(failedThumbnailIds, image._id)}
+								onload={retryFailedPhotos}
+								onerror={() => thumbnailRetries.failed(image.thumbUrl)}
 							/>
+						{:else if image.canPreview}
+							{@render failedThumbnail(image)}
 						{:else}
-							<span class="file-tile" aria-label={image.filename}>
-								<span>{image.canPreview ? "image unavailable" : image.fileLabel}</span>
-							</span>
+							<span class="file-tile" aria-label={image.filename}><span>{image.fileLabel}</span></span>
 						{/if}
 					</button>
 					{#if data.gallery.favoritesEnabled}
@@ -430,12 +474,12 @@ let favoriteCount = $derived(
 					<button class="list-thumb" type="button" onclick={() => openLightbox(i)} aria-label={"View " + image.filename}>
 						{#if image.isVideo}
 							<span class="file-tile" aria-label={image.filename}><span>video</span></span>
-						{:else if image.canPreview && !failedThumbnailIds.has(image._id)}
-							<img src={image.thumbUrl} alt="" draggable="false" loading="lazy" decoding="async" onerror={() => failedThumbnailIds = markFailed(failedThumbnailIds, image._id)} />
+						{:else if image.canPreview && !thumbnailRetries.status(image.thumbUrl)}
+							<img src={image.thumbUrl} alt="" draggable="false" loading="lazy" decoding="async" onload={retryFailedPhotos} onerror={() => thumbnailRetries.failed(image.thumbUrl)} />
+						{:else if image.canPreview}
+							{@render failedThumbnail(image)}
 						{:else}
-							<span class="file-tile" aria-label={image.filename}>
-								<span>{image.canPreview ? "image unavailable" : image.fileLabel}</span>
-							</span>
+							<span class="file-tile" aria-label={image.filename}><span>{image.fileLabel}</span></span>
 						{/if}
 					</button>
 					<button class="list-info" type="button" onclick={() => openLightbox(i)}>
@@ -498,25 +542,31 @@ let favoriteCount = $derived(
 	>
 		<div class="lightbox-content">
 			{#if images[lightboxIndex].isVideo}
-				{#if !failedPreviewIds.has(images[lightboxIndex]._id)}
+				{#if failedVideoId !== images[lightboxIndex]._id}
 					<!-- svelte-ignore a11y_media_has_caption -->
 					<video
-						src={images[lightboxIndex].previewUrl}
+						src={images[lightboxIndex].previewUrl + (videoFailures ? `#${videoFailures}` : "")}
 						controls
 						playsinline
 						preload="metadata"
 						aria-label={"Video preview: " + images[lightboxIndex].filename}
-						onerror={() => void markPreviewFailed(images[lightboxIndex]._id)}
+						onloadstart={() => { videoPosition = 0; }}
+						onloadedmetadata={(event) => continueVideo(event.currentTarget, images[lightboxIndex]._id)}
+						onseeked={() => videoContinued(images[lightboxIndex]._id)}
+						ontimeupdate={noteVideoPosition}
+						onerror={(event) => void markVideoFailed(images[lightboxIndex]._id, event.currentTarget)}
 					></video>
 				{:else}
 					<div class="lightbox-file"><span>video unavailable</span></div>
 				{/if}
-			{:else if images[lightboxIndex].canPreview && !failedPreviewIds.has(images[lightboxIndex]._id)}
-				<img src={images[lightboxIndex].previewUrl} alt={images[lightboxIndex].filename} draggable="false" onload={previews.loaded} onerror={(event) => handlePhotoError(event, images[lightboxIndex])} />
-			{:else}
-				<div class="lightbox-file">
-					<span>{images[lightboxIndex].canPreview ? "image unavailable" : images[lightboxIndex].fileLabel}</span>
+			{:else if images[lightboxIndex].canPreview && !previewRetries.status(images[lightboxIndex].previewUrl)}
+				<img src={images[lightboxIndex].previewUrl} alt={images[lightboxIndex].filename} draggable="false" onload={() => { previews.loaded(); retryFailedPhotos(); }} onerror={(event) => handlePhotoError(event, images[lightboxIndex])} />
+			{:else if images[lightboxIndex].canPreview}
+				<div class="lightbox-file" {@attach previewRetries.watch(images[lightboxIndex].previewUrl)}>
+					{#if previewRetries.status(images[lightboxIndex].previewUrl) === "unavailable"}<span>image unavailable</span>{/if}
 				</div>
+			{:else}
+				<div class="lightbox-file"><span>{images[lightboxIndex].fileLabel}</span></div>
 			{/if}
 			<div class="lightbox-controls">
 				<span class="lightbox-counter" aria-live="polite">{lightboxIndex + 1} / {totalCount}</span>
@@ -713,6 +763,8 @@ let favoriteCount = $derived(
 		background: rgba(255, 255, 255, 0.08);
 		color: currentColor;
 	}
+
+	.file-tile.waiting { background: none; }
 
 	.image-filename {
 		margin: 0.45rem 0 0;

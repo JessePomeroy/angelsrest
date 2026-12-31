@@ -721,13 +721,15 @@ describe("folder resume", () => {
 		const { images, source } = photos(10);
 		const disk = folder();
 		await interrupt(source, disk, images, 8);
-		expect(disk.names()).toEqual(images.slice(0, 8).map(({ filename }) => filename));
+		// The last photo was already arriving, so it finished while the ninth kept trying.
+		const names = images.map(({ filename }) => filename);
+		expect(disk.names()).toEqual(names.filter((_, index) => index !== 8));
 
 		const { progress, saving } = saveFolder(source, disk, images);
 		expect((await settle(saving)).error).toBeUndefined();
-		expect(downloaded(source)).toEqual(["8", "9"]);
+		expect(downloaded(source)).toEqual(["8"]);
 		expect(progress).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
-		expect(disk.names()).toEqual(images.map(({ filename }) => filename));
+		expect(disk.names().sort()).toEqual(names);
 		for (const [index, { filename }] of images.entries()) {
 			expect(disk.files.get(filename)?.bytes).toEqual(content(index));
 		}

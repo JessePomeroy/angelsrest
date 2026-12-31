@@ -1,8 +1,8 @@
 import { logActivity } from "./activityLog";
 import { readClientTags } from "./tags";
-import { paginationOptsValidator } from "convex/server";
+import { paginationOptsValidator, type PaginationResult } from "convex/server";
 import { v } from "convex/values";
-import type { Doc } from "./_generated/dataModel";
+import type { Doc, Id } from "./_generated/dataModel";
 import { mutation, query, type QueryCtx } from "./_generated/server";
 import { requireDocumentSiteAdmin, requireSiteAdmin } from "./authHelpers";
 import { deleteDocument } from "./helpers/deleting";
@@ -95,7 +95,57 @@ export const listClientsWithTags = query({
 	},
 });
 
-/** Matching rows from one bounded candidate batch; empty pages can still continue. */
+type ClientFilters = Parameters<typeof clientsByFilter>[1] & {
+	search?: string;
+	tagId?: Id<"clientTags">;
+};
+
+/** Reading stops near this size, well below what one query may read. */
+const FIRST_LOOK_BYTES = 1_000_000;
+
+/** The newest clients, as many as one look may read, and whether these are all of them. */
+async function firstLook(ctx: QueryCtx, filters: ClientFilters) {
+	const clients: Doc<"photographyClients">[] = [];
+	let size = 0;
+	for await (const client of clientsByFilter(ctx, filters).order("desc")) {
+		if (clients.length === BULK_SCAN_LIMIT || size > FIRST_LOOK_BYTES) return { clients, isDone: false };
+		clients.push(client);
+		size += JSON.stringify(client).length;
+	}
+	return { clients, isDone: true };
+}
+
+async function matchingClients(
+	ctx: QueryCtx,
+	candidates: Doc<"photographyClients">[],
+	{ siteUrl, search = "", tagId }: ClientFilters,
+) {
+	const text = search.toLowerCase();
+	const named = candidates.filter(
+		(client) =>
+			!text ||
+			client.name.toLowerCase().includes(text) ||
+			client.email?.toLowerCase().includes(text),
+	);
+	if (!tagId) return named;
+	// The displayed tag projection is capped; membership needs a point lookup.
+	const assignments = await Promise.all(
+		named.map((client) =>
+			ctx.db
+				.query("clientTagAssignments")
+				.withIndex("by_clientId_and_tagId", (q) =>
+					q.eq("clientId", client._id).eq("tagId", tagId),
+				)
+				.unique(),
+		),
+	);
+	return named.filter((_, index) => assignments[index]?.siteUrl === siteUrl);
+}
+
+/**
+ * Matching rows from one bounded candidate batch; empty pages can still continue. A new search looks
+ * through up to 500 clients at once, so that finding an older one does not take a request per 50.
+ */
 export const scanClientsWithTags = query({
 	args: {
 		siteUrl: v.string(),
@@ -122,35 +172,10 @@ export const scanClientsWithTags = query({
 			const tag = await ctx.db.get(tagId);
 			if (!tag || tag.siteUrl !== args.siteUrl) throw new Error("Not found");
 		}
-		const result = await clientsByFilter(ctx, args)
-			.order("desc")
-			.paginate({
-				...args.paginationOpts,
-				maximumRowsRead: 50,
-				maximumBytesRead: 1_000_000,
-			});
-		const search = args.search?.toLowerCase() ?? "";
-		const matches: Doc<"photographyClients">[] = [];
-		for (const client of result.page) {
-			if (
-				search &&
-				!client.name.toLowerCase().includes(search) &&
-				!client.email?.toLowerCase().includes(search)
-			)
-				continue;
-			if (tagId) {
-				// The displayed tag projection is capped; membership needs a point lookup.
-				const assignment = await ctx.db
-					.query("clientTagAssignments")
-					.withIndex("by_clientId_and_tagId", (q) =>
-						q.eq("clientId", client._id).eq("tagId", tagId),
-					)
-					.unique();
-				if (!assignment || assignment.siteUrl !== args.siteUrl) continue;
-			}
-			matches.push(client);
-		}
-		return {
+		const withTags = async (
+			result: PaginationResult<Doc<"photographyClients">>,
+			matches: Doc<"photographyClients">[],
+		) => ({
 			...result,
 			scannedCount: result.page.length,
 			page: await Promise.all(
@@ -159,7 +184,33 @@ export const scanClientsWithTags = query({
 					tags: await readClientTags(ctx, client._id, args.siteUrl),
 				})),
 			),
-		};
+		});
+
+		const { cursor, endCursor, numItems } = args.paginationOpts;
+		let candidates = numItems;
+		if ((args.search || tagId) && cursor === null && !endCursor) {
+			const { clients, isDone } = await firstLook(ctx, args);
+			const matches = await matchingClients(ctx, clients, args);
+			if (isDone && matches.length <= numItems) {
+				return await withTags({ page: clients, isDone, continueCursor: "" }, matches);
+			}
+			// Only a page read by the database can be continued. It ends before the first match that
+			// no longer fits, so that none is skipped.
+			const firstLeftOut = matches[numItems];
+			candidates = Math.max(
+				numItems,
+				firstLeftOut ? clients.indexOf(firstLeftOut) : clients.length,
+			);
+		}
+		const result = await clientsByFilter(ctx, args)
+			.order("desc")
+			.paginate({
+				...args.paginationOpts,
+				numItems: candidates,
+				maximumRowsRead: Math.max(candidates, 50),
+				maximumBytesRead: candidates > numItems ? 4 * FIRST_LOOK_BYTES : FIRST_LOOK_BYTES,
+			});
+		return await withTags(result, await matchingClients(ctx, result.page, args));
 	},
 });
 

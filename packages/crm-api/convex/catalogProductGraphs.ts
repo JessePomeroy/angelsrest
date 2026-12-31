@@ -7,6 +7,7 @@ import {
 	discardCatalogProductGraphV2Draft,
 	getCatalogProductGraphV2EditorState,
 	getPublishedCatalogProductGraphV2BySlug,
+	listCatalogShopCards,
 	listCatalogProductGraphV2DraftPrivateAssetCandidates,
 	listCatalogProductGraphsV2ForEditor,
 	listPublishedCatalogProductGraphsV2,
@@ -22,6 +23,7 @@ import {
 	catalogProductGraphV2PublicValidator,
 	catalogProductPublicationResultValidator,
 	catalogProductPublicationRevisionValidator,
+	catalogShopCardValidator,
 } from "./helpers/catalogProductGraphValidators";
 import { catalogProductKindValidator } from "./helpers/catalogProductValidators";
 import { requireDocumentSiteAdmin } from "./authHelpers";
@@ -121,6 +123,13 @@ export const listPublished = query({
 	returns: v.array(catalogProductGraphV2PublicValidator),
 	handler: async (ctx, { siteUrl }) =>
 		await listPublishedCatalogProductGraphsV2(ctx, siteUrl),
+});
+
+/** Unauthenticated cards for a shop index: products on sale now, without their details. */
+export const listShopCards = query({
+	args: { siteUrl: v.string() },
+	returns: v.array(catalogShopCardValidator),
+	handler: async (ctx, { siteUrl }) => await listCatalogShopCards(ctx, siteUrl),
 });
 
 /** Unauthenticated exact-slug projection of one current published product. */

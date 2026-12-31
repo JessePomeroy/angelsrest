@@ -63,15 +63,24 @@ function commerceEmailBrand(profile: CommerceNotificationProfile) {
 	};
 }
 
+/** The email service may well accept the same request a moment later. */
+export class TemporaryEmailError extends Error {}
+
 function requireCommerceEmailAccepted(
 	result: {
 		data?: { id?: string } | null;
-		error?: { message?: string } | null;
+		error?: { message?: string; name?: string; statusCode?: number | null } | null;
 	},
 	failureMessage: string,
 ) {
 	if (result.error) {
-		throw new Error(result.error.message || failureMessage);
+		const { message, name, statusCode } = result.error;
+		// No status means no answer arrived. A used-up quota is also a 429, but lasts for hours.
+		const temporary =
+			statusCode === null ||
+			name === "rate_limit_exceeded" ||
+			(statusCode !== undefined && statusCode >= 500);
+		throw new (temporary ? TemporaryEmailError : Error)(message || failureMessage);
 	}
 	if (!result.data?.id) {
 		throw new Error(`${failureMessage}: provider returned no delivery id`);
