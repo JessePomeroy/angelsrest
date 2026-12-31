@@ -12,6 +12,7 @@ import LiquidDetailsHarness from "./LiquidDetailsHarness.svelte";
 import MotionHarness from "./MotionHarness.svelte";
 import PrintHarness from "./PrintHarness.svelte";
 import DeliveryDownloadHarness from "./DeliveryDownloadHarness.svelte";
+import DeliveryPasswordHarness from "./DeliveryPasswordHarness.svelte";
 import BookingHarness from "./BookingHarness.svelte";
 import TurnstileHarness from "./TurnstileHarness.svelte";
 import Orders from "../../../src/routes/orders/+page.svelte";
@@ -96,6 +97,8 @@ if (params.get("populated") === "true") {
 	<PrintHarness />
 {:else if fixture === "delivery-downloads"}
 	<DeliveryDownloadHarness />
+{:else if fixture === "delivery-password"}
+	<DeliveryPasswordHarness />
 {:else if fixture === "booking"}
 	<BookingHarness />
 {:else if fixture === "turnstile"}
