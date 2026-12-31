@@ -4,6 +4,7 @@ import { SvelteSet } from "svelte/reactivity";
 import { ChevronLeftIcon, ChevronRightIcon, XIcon } from "@lucide/svelte";
 import { trapFocus } from "$lib/utils/focusTrap";
 import { openModal } from "$lib/utils/openModal";
+import { sameProportions } from "$lib/utils/sameProportions";
 
 interface GalleryImage {
 	full?: string;
@@ -65,8 +66,8 @@ const arrived = new SvelteSet<string>();
 function loadedCandidate(image: GalleryImage | undefined, picture: HTMLImageElement | undefined) {
 	if (!image?.srcset || !image.fullWidth || !image.fullHeight) return;
 	if (!picture?.complete || !picture.naturalWidth) return;
-	const height = (picture.naturalWidth * image.fullHeight) / image.fullWidth;
-	if (Math.abs(picture.naturalHeight - height) > 1) return;
+	const file = { width: picture.naturalWidth, height: picture.naturalHeight };
+	if (!sameProportions(file, { width: image.fullWidth, height: image.fullHeight })) return;
 	return image.srcset.split(", ").find((entry) => entry.startsWith(`${picture.currentSrc} `));
 }
 
