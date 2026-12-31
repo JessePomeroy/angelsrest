@@ -15,8 +15,9 @@ export function chooseGalleryDownloadRoute({
 	targetCount: number;
 	zipFileDownloadsSupported: boolean;
 }): GalleryDownloadRoute {
-	if (planType === "tooLarge") return "preparedZip";
+	// Photos go into a folder one file each, so the size and file limits of a ZIP do not apply.
 	if (chooseLocation && folderDownloadsSupported) return "folder";
+	if (planType === "tooLarge") return "preparedZip";
 	if (chooseLocation && targetCount > 1 && zipFileDownloadsSupported) return "browserZip";
 	return "default";
 }

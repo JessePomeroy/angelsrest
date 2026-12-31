@@ -18,6 +18,9 @@ export function createCartCheckoutState(
 		try {
 			const url = await createCheckout(items);
 			navigate(url);
+			// Back from the payment page, the browser shows this same page again from memory.
+			if (typeof window !== "undefined")
+				window.addEventListener("pageshow", () => (isCheckingOut = false), { once: true });
 		} catch (cause) {
 			console.error("Cart checkout error:", cause);
 			error = cause instanceof Error ? cause.message : "checkout failed. please try again.";

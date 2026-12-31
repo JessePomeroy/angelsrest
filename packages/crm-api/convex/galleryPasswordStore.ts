@@ -1,4 +1,5 @@
 import { v } from "convex/values";
+import type { Doc } from "./_generated/dataModel";
 import { internalMutation, internalQuery } from "./_generated/server";
 import { requireDocumentSiteAdmin } from "./authHelpers";
 
@@ -6,6 +7,17 @@ const FAILURE_WINDOW_MS = 10 * 60 * 1000;
 const LOCKOUT_MS = 15 * 60 * 1000;
 const MAX_FAILURES = 5;
 const ACCESS_GRANT_MS = 12 * 60 * 60 * 1000;
+
+/**
+ * Tries count only against the password they were made at. Only the photographer
+ * can set one, and comparing times covers every link without a fan-out delete.
+ */
+function triesAtCurrentPassword(
+	attempts: Doc<"galleryPasswordAttempts"> | null,
+	verifier: Doc<"galleryPasswordVerifiers"> | null,
+) {
+	return attempts && verifier && attempts.windowStartedAt >= verifier.updatedAt ? attempts : null;
+}
 
 export const getChallenge = internalQuery({
 	args: { token: v.string() },
@@ -35,7 +47,7 @@ export const getChallenge = internalQuery({
 			.query("galleryPasswordAttempts")
 			.withIndex("by_portalToken", (q) => q.eq("portalTokenId", tokenDoc._id))
 			.unique();
-		return { token: tokenDoc, gallery, verifier, attempts };
+		return { token: tokenDoc, gallery, verifier, attempts: triesAtCurrentPassword(attempts, verifier) };
 	},
 });
 
@@ -83,12 +95,21 @@ export const recordFailure = internalMutation({
 			.query("galleryPasswordAttempts")
 			.withIndex("by_portalToken", (q) => q.eq("portalTokenId", portalTokenId))
 			.unique();
-		const withinWindow = existing && now - existing.windowStartedAt < FAILURE_WINDOW_MS;
-		const failures = withinWindow ? existing.failures + 1 : 1;
+		const token = await ctx.db.get(portalTokenId);
+		const galleryId = token && ctx.db.normalizeId("galleries", token.documentId);
+		const verifier =
+			galleryId &&
+			(await ctx.db
+				.query("galleryPasswordVerifiers")
+				.withIndex("by_gallery", (q) => q.eq("galleryId", galleryId))
+				.unique());
+		const counted = triesAtCurrentPassword(existing, verifier);
+		const current = counted && now - counted.windowStartedAt < FAILURE_WINDOW_MS ? counted : null;
+		const failures = current ? current.failures + 1 : 1;
 		const value = {
 			portalTokenId,
 			failures,
-			windowStartedAt: withinWindow ? existing.windowStartedAt : now,
+			windowStartedAt: current?.windowStartedAt ?? now,
 			lockedUntil: failures >= MAX_FAILURES ? now + LOCKOUT_MS : undefined,
 		};
 		if (existing) await ctx.db.replace(existing._id, value);

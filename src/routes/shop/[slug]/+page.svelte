@@ -10,6 +10,7 @@ import { createPrintSelection } from "$lib/shop/printSelection.svelte";
 import PrintConfigurator from "$lib/components/PrintConfigurator.svelte";
 import PrintPurchase from "$lib/components/PrintPurchase.svelte";
 import { printConfigurationCartFields } from "$lib/shop/printPurchase";
+import { tappedPictureOf } from "$lib/shop/tappedPicture";
 import { createCheckout } from "$lib/utils/checkout";
 
 let { data } = $props();
@@ -17,6 +18,25 @@ let { data } = $props();
 let modalOpen = $state(false);
 let selectedIndex = $state(0);
 let isLoading = $state(false);
+
+const mainImage = $derived(data.product.images[0]);
+let largeReady = $state<string>();
+const smallPicture = $derived(
+	mainImage && largeReady !== mainImage.full ? tappedPictureOf(mainImage) : undefined,
+);
+// Before the page is drawn, so the large file is asked for ahead of the other photos.
+$effect.pre(() => {
+	if (!mainImage || !smallPicture) return;
+	const { full } = mainImage;
+	const large = new Image();
+	large.fetchPriority = "high";
+	large.src = full;
+	// Decoded before it is shown, so no empty frame separates the two files.
+	const show = () => {
+		largeReady = full;
+	};
+	large.decode().then(show, show);
+});
 
 const selection = createPrintSelection(
 	() => data.productType === "v2" ? data.product : { variants: [] },
@@ -134,11 +154,13 @@ function handleV1AddToCart(event: MouseEvent) {
 		<!-- Image gallery (shared between V1 and V2) -->
 		<MagneticImages>
 			<div class="product-images">
-				{#if data.product.images.length > 0}
+				{#if mainImage}
 					<button class="main-image-button" data-magnetic-item onclick={() => openModal(0)}>
 						<img data-water-lens
-							src={data.product.images[0].full}
-							alt={data.product.images[0].alt}
+							src={smallPicture ?? mainImage.full}
+							width={mainImage.width}
+							height={mainImage.height}
+							alt={mainImage.alt}
 							loading="eager"
 							fetchpriority="high"
 							class="main-image"

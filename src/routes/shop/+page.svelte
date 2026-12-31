@@ -11,6 +11,7 @@
  */
 import MagneticImages from "$lib/components/MagneticImages.svelte";
 import SEO from "$lib/components/SEO.svelte";
+import { rememberTappedPicture } from "$lib/shop/tappedPicture";
 import type { PageData } from "./$types";
 
 let { data }: { data: PageData } = $props();
@@ -121,6 +122,7 @@ const categories = [
                 {#each filteredProducts as product, index (product.slug)}
                     <a
                         href="/shop/{product.slug}"
+                        onclick={(event) => rememberTappedPicture(event.currentTarget.querySelector("img"))}
                         class="catalog-entry"
                         data-magnetic-item
                     >

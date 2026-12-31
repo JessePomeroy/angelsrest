@@ -201,3 +201,23 @@ test("the icons survive a trip through the back/forward cache events", async ({ 
 	await expect.poll(() => pixels(page, ".resting-icons")).not.toBe(drawn);
 	expect(page.workers()).toHaveLength(workers);
 });
+
+test("a move whose first frame comes late still arrives", { tag: "@phone-chrome" }, async ({ page }) => {
+	test.setTimeout(60_000);
+	await page.setViewportSize({ width: 390, height: 844 });
+	await page.emulateMedia({ reducedMotion: "no-preference" });
+	await page.goto("/?fixture=liquid-navigation");
+	await expect(nav(page)).toHaveClass(/resting/, { timeout: 30_000 });
+	const sphere = page.locator(".sphere");
+	const top = () => sphere.evaluate(element => element.getBoundingClientRect().top);
+	const start = await top();
+	// A busy phone: nothing is drawn for two seconds after the key press.
+	await sphere.evaluate((element) => {
+		element.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true, cancelable: true }));
+		const pressed = performance.now();
+		while (performance.now() - pressed < 2000);
+	});
+	await expect.poll(async () => Math.round(start - await top())).toBe(24);
+	await expect(nav(page)).toHaveClass(/resting/, { timeout: 30_000 });
+	expect(Math.round(start - await top())).toBe(24);
+});

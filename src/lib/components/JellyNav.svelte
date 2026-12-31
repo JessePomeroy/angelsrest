@@ -279,6 +279,7 @@ onMount(() => {
 	let animation = 0;
 	let lastTime = 0;
 	let activeUntil = 0;
+	let woken = false;
 	let dark = document.documentElement.classList.contains("dark");
 	const warmthForPeriod = () => {
 		const period = document.documentElement.dataset.timePeriod;
@@ -410,6 +411,9 @@ onMount(() => {
 		}
 		resumeIcons();
 		resting = false;
+		// Count from the first frame drawn: a late one must not end a move that it starts.
+		if (woken) activeUntil = time + 1800;
+		woken = false;
 		const moving = time < activeUntil || dragging || flying
 			|| Math.hypot(center.vx, center.vy) > 1 || Math.abs(openness.vx) > 0.001
 			|| Math.hypot(flow.x, flow.y) > 1 || delivery !== null || absorption > 0 || wake.length > 0;
@@ -527,7 +531,7 @@ onMount(() => {
 	requestFrame = () => {
 		stopLens();
 		leaveRest();
-		activeUntil = performance.now() + 1800;
+		woken = true;
 		if (!animation && !document.hidden) {
 			lastTime = 0;
 			animation = requestAnimationFrame(animate);
