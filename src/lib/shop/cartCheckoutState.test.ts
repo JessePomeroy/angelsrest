@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { CartItem } from "./cart";
 import { createCartCheckoutState } from "./cartCheckoutState.svelte";
 
@@ -13,6 +13,24 @@ const item: CartItem = {
 };
 
 describe("cart checkout state", () => {
+	afterEach(() => vi.unstubAllGlobals());
+
+	it("can check out again when the shopper presses Back on the payment page", async () => {
+		const browserWindow = new EventTarget();
+		vi.stubGlobal("window", browserWindow);
+		const create = vi.fn(async () => "https://checkout.example.test/session");
+		const state = createCartCheckoutState(create, vi.fn());
+		await state.checkout([item]);
+		expect(state.isCheckingOut).toBe(true);
+
+		browserWindow.dispatchEvent(new Event("pageshow"));
+
+		expect(state.isCheckingOut).toBe(false);
+		await state.checkout([item]);
+		expect(create).toHaveBeenCalledTimes(2);
+		expect(state.isCheckingOut).toBe(true);
+	});
+
 	it("guards an in-flight request and retains pending state through redirect", async () => {
 		let resolveCheckout!: (url: string) => void;
 		const create = vi.fn(

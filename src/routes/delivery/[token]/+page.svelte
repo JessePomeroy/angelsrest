@@ -1,5 +1,8 @@
 <script lang="ts">
+import type { SubmitFunction } from "@sveltejs/kit";
 import { setupConvex } from "convex-svelte";
+import { onMount } from "svelte";
+import { enhance } from "$app/forms";
 import { PUBLIC_CONVEX_URL } from "$env/static/public";
 import PrivateCapabilityHead from "$lib/components/PrivateCapabilityHead.svelte";
 import DeliveryGallery from "./DeliveryGallery.svelte";
@@ -9,6 +12,29 @@ let { data, form }: Pick<PageProps, "data" | "form"> = $props();
 setupConvex(PUBLIC_CONVEX_URL);
 // A refreshed snapshot retains active downloads; a new capability disposes them.
 const capability = $derived(JSON.stringify([data.gallery._id, data.token, data.accessGrant, data.workerUrl]));
+
+// Private pages send no referrer, so browsers mark a plain form post as coming from
+// nowhere and SvelteKit refuses it. Only the scripted post works: hold the button for it.
+let ready = $state(false);
+let opening = $state(false);
+let unanswered = $state(false);
+onMount(() => { ready = true; });
+
+const unlock: SubmitFunction = ({ cancel }) => {
+	if (opening) return cancel();
+	opening = true;
+	unanswered = false;
+	return async ({ result, update }) => {
+		// A dropped connection keeps the form; the default would replace the page. A refused
+		// post has none of these types, and the default would say nothing.
+		if (["redirect", "failure", "success"].includes(result.type)) await update({ reset: false });
+		else unanswered = true;
+		opening = false;
+	};
+};
+const problem = $derived(
+	unanswered ? "We couldn't check the password. Please try again." : form?.message,
+);
 </script>
 
 <PrivateCapabilityHead title="{data.gallery.name} | Gallery" />
@@ -17,11 +43,11 @@ const capability = $derived(JSON.stringify([data.gallery._id, data.token, data.a
 	<section class="password-gate" aria-labelledby="gallery-password-title">
 		<h1 id="gallery-password-title">{data.gallery.name}</h1>
 		<p>This gallery is password protected.</p>
-		<form method="POST" action="?/unlock">
+		<form method="POST" action="?/unlock" aria-busy={opening} use:enhance={unlock}>
 			<label for="gallery-password">gallery password</label>
 			<input id="gallery-password" name="password" type="password" autocomplete="current-password" required />
-			{#if form?.message}<p class="password-error" role="alert">{form.message}</p>{/if}
-			<button type="submit">open gallery</button>
+			{#if problem && !opening}<p class="password-error" role="alert">{problem}</p>{/if}
+			<button type="submit" disabled={!ready}>{opening ? "opening…" : "open gallery"}</button>
 		</form>
 	</section>
 {:else}
