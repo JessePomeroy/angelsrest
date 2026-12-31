@@ -28,6 +28,8 @@ float surface(vec3 p) {
 	float distanceToSurface = 1000.0;
 	for (int i = 0; i < 7; i++) {
 		vec3 drop = uDrops[i];
+		// The main volume sits at the origin. A drop this far inside it cannot show or blend.
+		if (uDrops[0].z - length(drop.xy) - drop.z > 18.0) continue;
 		vec3 local = p - vec3(drop.xy, 0.0);
 		float individuality = smoothstep(0.15, 0.9, uOpen);
 		vec4 traits = uDropTraits[i];
@@ -71,12 +73,14 @@ float surface(vec3 p) {
 }
 
 vec3 normalAt(vec3 p) {
-	vec2 e = vec2(0.35, 0.0);
-	return normalize(vec3(
-		surface(p + e.xyy) - surface(p - e.xyy),
-		surface(p + e.yxy) - surface(p - e.yxy),
-		surface(p + e.yyx) - surface(p - e.yyx)
-	));
+	vec3 n = vec3(0.0);
+	// Written out, the six samples became six more copies of surface(), and phones froze while
+	// compiling them. A start only known at run time keeps compilers from unrolling the loop.
+	for (int i = min(0, int(uSize.x)); i < 6; i++) {
+		vec3 axis = vec3(i / 2 == 0, i / 2 == 1, i / 2 == 2) * ((i & 1) == 0 ? 1.0 : -1.0);
+		n += axis * surface(p + axis * 0.35);
+	}
+	return normalize(n);
 }
 
 // Small travelling surface slopes bend the reflected window and light strips
