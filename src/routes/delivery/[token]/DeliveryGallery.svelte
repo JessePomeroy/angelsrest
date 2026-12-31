@@ -159,7 +159,7 @@ async function returnTo(photo: PhotoPlace) {
 		const arrived = !cell || scrollToPlace(cell, photo);
 		visitor.pageMoved();
 		return arrived;
-	}, () => !visitor.isActive());
+	}, visitor);
 	visitor.stop();
 	if (returning === current) returning = undefined;
 }

@@ -68,23 +68,25 @@ export function watchVisitor() {
 		},
 		options,
 	);
-	// Scrolling with a finger cancels the press right away.
-	for (const end of ["pointerup", "pointercancel"])
-		window.addEventListener(
-			end,
-			() => {
-				isPressing = false;
-			},
-			options,
-		);
+	// A press that starts to scroll is cancelled. Any other is a tap, and its click follows later.
+	window.addEventListener(
+		"pointercancel",
+		() => {
+			isPressing = false;
+		},
+		options,
+	);
+	window.addEventListener("pointerup", begin, options);
 	window.addEventListener("click", begin, options);
 	window.addEventListener("focusin", begin, options);
 	window.addEventListener("scroll", onScroll, options);
 	return {
 		isActive() {
 			onScroll();
-			return active || isPressing;
+			return active;
 		},
+		/** A finger or button is down, and it is not clear yet whether to tap or to scroll. */
+		isPressing: () => isPressing,
 		/** The page scrolled itself. */
 		pageMoved() {
 			lowest = window.scrollY;
@@ -97,10 +99,11 @@ export function watchVisitor() {
 const NOTICE_MS = 300;
 
 /**
- * Ignores a tap on the photos that was made for what was there before the page moved: a slow phone
- * handles it afterwards, and it would open or select whichever photo came to lie under the finger.
+ * Ignores taps on the photos that were made for what was there before the page moved: a slow phone
+ * handles them afterwards, and they would open or select whichever photo came to lie under the finger.
+ * Keyboards and screen readers click without a press and name the photo they mean.
  */
-export function ignoreEarlierTaps(photos: Element) {
+export function ignoreEarlierTaps(photos: HTMLElement) {
 	const ignoring = new AbortController();
 	let noticedAt = Number.POSITIVE_INFINITY;
 	let isEarlier = false;
@@ -116,8 +119,7 @@ export function ignoreEarlierTaps(photos: Element) {
 	photos.addEventListener(
 		"click",
 		(event) => {
-			if (!isEarlier) return;
-			isEarlier = false;
+			if (!isEarlier || event.detail === 0) return;
 			event.preventDefault();
 			event.stopImmediatePropagation();
 		},

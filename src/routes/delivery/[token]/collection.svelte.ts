@@ -274,16 +274,16 @@ export function createGalleryCollection(
 		/**
 		 * Goes back to the photo a returning visitor was at, or to the one now in its position if it
 		 * was deleted, and loads what comes before it. `show` scrolls to a photo and tells whether it
-		 * got there; it cannot while too few photos follow. Stops as soon as `mayMove` says no.
+		 * got there; it cannot while too few photos follow. Stops as soon as the visitor uses the page.
 		 */
 		async returnTo(
 			photo: { id: Id<"galleryImages">; index: number },
 			show: (index: number) => boolean,
-			mayMove: () => boolean,
+			visitor: { isActive: () => boolean; isPressing: () => boolean },
 		) {
 			const source = getSnapshot();
 			const current = epoch;
-			const mayGoOn = () => isCurrent(source, current) && mayMove();
+			const mayGoOn = () => isCurrent(source, current) && !visitor.isActive();
 			for (let requests = 0, loaded = true; mayGoOn(); requests++) {
 				const found = images.findIndex((image) => image._id === photo.id);
 				const index = found < 0 ? photo.index : found;
@@ -303,6 +303,8 @@ export function createGalleryCollection(
 						visibleCount = Math.min(needed, visibleCount + MAX_ADDED_AT_ONCE);
 					}
 					await tick();
+					while (mayGoOn() && visitor.isPressing())
+						await new Promise((resolve) => setTimeout(resolve, 50));
 					if (!mayGoOn() || show(target) || isLast) return;
 				}
 				// Four short requests are as quick as one large one, and lighter.

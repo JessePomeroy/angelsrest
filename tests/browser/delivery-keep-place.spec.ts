@@ -121,8 +121,6 @@ const beginnings: Record<string, (page: Page) => Promise<unknown>> = {
 	"scrolls up": (page) => page.evaluate(() => window.scrollBy(0, -innerHeight / 2)),
 	"opens a photo": (page) => page.locator(".image-btn").last().click(),
 	"selects a photo": (page) => select(page, [48]),
-	// A touch does not move the focus the way a mouse button does.
-	"has a finger on a photo": (page) => page.locator(".image-btn").last().dispatchEvent("pointerdown", { pointerType: "touch" }),
 	"moves the focus": (page) => page.locator(".image-btn").last().evaluate((button: HTMLElement) => button.focus({ preventScroll: true })),
 };
 for (const [does, begin] of Object.entries(beginnings)) {
@@ -153,6 +151,28 @@ const lastPhotoOnScreen = (page: Page) => page.evaluate(() => {
 	return { name: cells[last].querySelector(".image-filename")?.textContent ?? "", x: x + width / 2, y: y + height / 2 };
 });
 
+// A touch does not move the focus the way a mouse button does.
+for (const [ends, does] of [["pointerup", "a tap leaves the page where it is"], ["pointercancel", "a scroll lets it return"]]) {
+	test(`the page does not move under a finger, and ${does}`, async ({ page }) => {
+		await page.goto(gallery(1000, "&hold-pages"));
+		await leave(page);
+		await comeBack(page, { place: at(300) });
+		await expect.poll(() => heldPages(page)).toBe(1);
+		await settle(page);
+		const y = await page.evaluate(() => window.scrollY);
+		const photo = page.locator(".image-btn").nth(47);
+		await photo.dispatchEvent("pointerdown", { pointerType: "touch" });
+		await releasePage(page);
+		await expect.poll(() => photos(page).count()).toBeGreaterThan(300);
+		await settle(page);
+		expect(await page.evaluate(() => window.scrollY)).toBe(y);
+		await photo.dispatchEvent(ends, { pointerType: "touch" });
+		await settle(page);
+		if (ends === "pointerup") expect(await page.evaluate(() => window.scrollY)).toBe(y);
+		else await expect.poll(() => topOf(page, 300)).toBeCloseTo(-15, -1);
+	});
+}
+
 test("a tap a slow phone handles after the page moved opens no other photo", async ({ page }) => {
 	await page.goto(gallery(1000, "&hold-pages"));
 	await leave(page);
@@ -180,6 +200,29 @@ test("a tap a slow phone handles after the page moved opens no other photo", asy
 	const moved = await lastPhotoOnScreen(page);
 	await page.mouse.click(moved.x, moved.y);
 	await expect(page.locator(".lightbox-filename")).toHaveText(moved.name);
+});
+
+test("of two quick taps the second opens no other photo either, but the keyboard still works", async ({ page }) => {
+	await page.goto(gallery(1000, "&hold-pages"));
+	await leave(page);
+	await comeBack(page, { place: at(300) });
+	await expect.poll(() => heldPages(page)).toBe(1);
+	const opened = page.evaluate(() => new Promise<boolean[]>((resolve) => {
+		const scrollBy = window.scrollBy.bind(window);
+		window.scrollBy = async (options) => {
+			scrollBy(options as ScrollToOptions);
+			const photo = document.querySelectorAll<HTMLElement>(".image-btn")[300];
+			const isOpen = () => new Promise<boolean>((done) => setTimeout(() => done(document.querySelector(".lightbox") !== null)));
+			// Chromium handles both presses first, then both clicks.
+			for (const type of ["pointerdown", "pointerdown", "click", "click"])
+				photo.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, detail: type === "click" ? 1 : 0 }));
+			const byTaps = await isOpen();
+			photo.click();
+			resolve([byTaps, await isOpen()]);
+		};
+	}));
+	await releasePage(page);
+	expect(await opened).toEqual([false, true]);
 });
 
 for (const number of [48, 96]) {
