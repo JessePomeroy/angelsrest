@@ -7,6 +7,7 @@ import {
 	adaptConvexIndex,
 	adaptConvexPrintSet,
 	adaptConvexProduct,
+	adaptConvexShopCards,
 	ConvexShopProjectionError,
 } from "$lib/server/convexShopAdapter";
 import { createConvexShop } from "$lib/server/current/convexShop.server";
@@ -111,8 +112,28 @@ function completeCatalog() {
 	];
 }
 
+function card(kind: string, index = 0) {
+	const slug = `${kind.replace("_", "-")}-${index}`;
+	return {
+		productKind: kind,
+		title: `Title ${slug}`,
+		slug,
+		featured: false,
+		orderRank: null as string | null,
+		startingPriceCents: 4201 + index,
+		image: { assetId: uuid(`asset-${slug}`), width: 3000, height: 2000 },
+		printSet:
+			kind === "print_set"
+				? { description: `Description ${slug}`, memberAssetIds: [uuid(`${slug}-one`)] }
+				: null,
+	};
+}
+
 function reader(list: unknown = completeCatalog()) {
 	return {
+		listShopCards: vi.fn(async (): Promise<unknown> => {
+			throw new Error("Could not find public function");
+		}),
 		listPublished: vi.fn(async () => list),
 		getPublishedBySlug: vi.fn(async (slug: string) =>
 			Array.isArray(list)
@@ -229,6 +250,14 @@ describe("Convex Shop page-shape adapter", () => {
 		const slugs = adaptConvexIndex(catalog.reverse()).products.map(({ slug }) => slug);
 
 		expect(slugs).toEqual(orderedProducts.map(({ slug }) => slug));
+	});
+
+	it("hands each page the size of its photos, so it can keep their space free", () => {
+		const print = adaptConvexProduct(projection("print"));
+		const set = adaptConvexPrintSet(projection("print_set"));
+		const size = expect.objectContaining({ width: 3000, height: 2000 });
+		expect(print?.product.images).toEqual([size]);
+		expect(set?.images).toEqual([size, size]);
 	});
 
 	it("hands the cart image addresses it can shrink", () => {
@@ -416,12 +445,6 @@ describe("Convex Shop page-shape adapter", () => {
 
 	it.each([
 		[
-			"over-cap",
-			(catalog: ReturnType<typeof completeCatalog>) => {
-				while (catalog.length <= 40) catalog.push(projection("tapestry", catalog.length));
-			},
-		],
-		[
 			"duplicate slug",
 			(catalog: ReturnType<typeof completeCatalog>) => {
 				const duplicate = catalog[1];
@@ -525,8 +548,49 @@ describe("Convex Shop page-shape adapter", () => {
 	});
 });
 
+describe("shop cards", () => {
+	it("has no product limit of its own", () => {
+		const cards = Array.from({ length: 250 }, (_, index) => card("print", index));
+		expect(adaptConvexShopCards(cards).products).toHaveLength(250);
+	});
+
+	it.each([
+		["a repeated address", (value) => (value.slug = "zine-0")],
+		["an unknown kind", (value) => (value.productKind = "other")],
+		["an address that leaves the shop", (value) => (value.slug = "../admin")],
+		["no price", (value) => (value.startingPriceCents = 0)],
+		["a fractional price", (value) => (value.startingPriceCents = 10.5)],
+		[
+			"a picture outside the media folder",
+			(value) => ((value.image as Record<string, unknown>).assetId = "../key"),
+		],
+		["a picture without a size", (value) => ((value.image as Record<string, unknown>).width = 0)],
+		["set details on a single product", (value) => (value.printSet = card("print_set").printSet)],
+		["a set without details", (value) => (value.productKind = "print_set")],
+		["an unexpected field", (value) => (value.privateObjectKey = "closed")],
+	] satisfies Array<
+		[string, (value: Record<string, unknown>) => void]
+	>)("rejects a card with %s", (_name, mutate) => {
+		const value = card("print") as Record<string, unknown>;
+		mutate(value);
+		expect(() => adaptConvexShopCards([card("zine"), value])).toThrow(ConvexShopProjectionError);
+	});
+});
+
 describe("Convex-only Shop runtime", () => {
-	it("loads the dynamic Convex index with no collection dependency", async () => {
+	it("reads only the short card list for the shop index", async () => {
+		const shopReader = reader();
+		shopReader.listShopCards.mockResolvedValue([card("tapestry"), card("print_set")]);
+		const shop = createConvexShop({ createReader: () => shopReader as never });
+
+		await expect(shop.loadIndex()).resolves.toMatchObject({
+			products: [{ slug: "tapestry-0" }],
+			printSets: [{ slug: "print-set-0" }],
+		});
+		expect(shopReader.listPublished).not.toHaveBeenCalled();
+	});
+
+	it("falls back to the full catalog while the backend has no card list", async () => {
 		const catalogReader = reader([projection("tapestry"), projection("print_set")]);
 		const shop = createConvexShop({ createReader: () => catalogReader as never });
 

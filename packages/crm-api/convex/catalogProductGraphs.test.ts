@@ -631,6 +631,7 @@ describe("dormant private catalog product graph V2", () => {
 			"listDraftPrivateAssetCandidates",
 			"listForEditor",
 			"listPublished",
+			"listShopCards",
 			"publishDraft",
 			"remove",
 			"replaceDraftPrivateAsset",

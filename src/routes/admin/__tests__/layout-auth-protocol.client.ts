@@ -24,7 +24,8 @@ const authHarness = vi.hoisted(() => {
 		isPending: false,
 	};
 	const signOut = vi.fn<(...args: unknown[]) => Promise<unknown>>();
-	const token = vi.fn<() => Promise<{ data: { token: string } | null }>>();
+	const token =
+		vi.fn<() => Promise<{ data: { token: string } | null; error?: { status: number } | null }>>();
 	const unchangedMethod = vi.fn();
 	const client = {
 		convex: { token },
@@ -105,6 +106,13 @@ type ClientMessage = {
 	}>;
 };
 
+type AuthErrorMessage = {
+	type: "AuthError";
+	error: string;
+	baseVersion: number;
+	authUpdateAttempted: boolean;
+};
+
 type ServerMessage = {
 	type: "Transition";
 	startVersion: { querySet: number; identity: number; ts: string };
@@ -158,8 +166,11 @@ function deferred<T>() {
 	return { promise, resolve };
 }
 
+const TOKEN_LIFE_SECONDS = 900;
+
 function makeToken(index: number) {
-	const payload = btoa(JSON.stringify({ iat: 2_000_000_000, exp: 2_100_000_000 }))
+	const iat = Math.floor(Date.now() / 1000);
+	const payload = btoa(JSON.stringify({ iat, exp: iat + TOKEN_LIFE_SECONDS }))
 		.replaceAll("+", "-")
 		.replaceAll("/", "_")
 		.replace(/=+$/, "");
@@ -235,7 +246,7 @@ describe("admin layout Convex auth protocol and lifecycle", () => {
 			records.push({ socketId: this.id, message: parseClientMessage(data) });
 		}
 
-		receive(message: ServerMessage) {
+		receive(message: ServerMessage | AuthErrorMessage | { type: "Ping" }) {
 			if (this.readyState !== InMemoryWebSocket.OPEN) {
 				throw new Error("Expected an open WebSocket");
 			}
@@ -512,28 +523,135 @@ describe("admin layout Convex auth protocol and lifecycle", () => {
 		expect(document.querySelector(".admin-session-recovery")).toBeNull();
 	});
 
-	it("renews an expiring Convex JWT through Better Auth instead of rereading the cookie", async () => {
-		const query = makeFunctionReference<"query", Record<string, never>, unknown>("products:list");
-		let unsubscribe: (() => void) | undefined;
-		mountAuthorizedLayout(
-			createRawSnippet(() => {
-				unsubscribe = getConvexClient().onUpdate(query, {}, () => undefined);
-				return { render: () => "<div data-protected-query></div>" };
-			}),
-		);
-		const socket = sockets[0];
+	/** Opens a signed-in page with half-typed text. Its token request is answered and confirmed. */
+	async function openPageWithText() {
+		vi.useFakeTimers();
+		const harness = mountReturnVisit(adminSession);
+		await vi.advanceTimersByTimeAsync(100);
+		confirmUser(sockets[0], 0, 1, true);
+		const input = document.createElement("input");
+		input.value = "half-typed";
+		document.querySelector("[data-page-query]")?.append(input);
+		return { harness, input };
+	}
+	const signInsOn = (socket: InMemoryWebSocket) =>
+		messagesFor(socket).filter(authenticatesUser).length;
+	/** Lets time pass on a healthy connection. Convex reconnects when the server stops pinging. */
+	async function pass(seconds: number) {
+		for (let left = seconds; left > 0; left -= 20) {
+			sockets[0].receive({ type: "Ping" });
+			await vi.advanceTimersByTimeAsync(Math.min(left, 20) * 1000);
+		}
+	}
+	const untilRenewal = () => pass(TOKEN_LIFE_SECONDS - 10);
+	const failWith = (status: number) => ({ data: null, error: { status } });
 
-		await vi.waitFor(() => {
-			expect(messagesFor(socket).filter(authenticatesUser)).toHaveLength(1);
-		});
-		confirmUser(socket, 0, 1, true);
+	it("asks for one token when it opens, and renews it through Better Auth before it ends", async () => {
+		await openPageWithText();
+		await pass(TOKEN_LIFE_SECONDS - 20);
+		expect(authHarness.token).toHaveBeenCalledOnce();
+		expect(signInsOn(sockets[0])).toBe(1);
 
-		await vi.waitFor(() => {
-			expect(authHarness.token).toHaveBeenCalledTimes(2);
-			expect(messagesFor(socket).filter(authenticatesUser)).toHaveLength(2);
-		});
+		await pass(10);
+		expect(authHarness.token).toHaveBeenCalledTimes(2);
+		expect(signInsOn(sockets[0])).toBe(2);
+		expect(sockets).toHaveLength(1);
 		expect(fetch).not.toHaveBeenCalled();
-		unsubscribe?.();
+	});
+
+	it("renews the login all through a working day without touching the page", async () => {
+		const { input } = await openPageWithText();
+		const renewalsInNineHours = 36;
+		for (let renewal = 1; renewal <= renewalsInNineHours; renewal++) {
+			await untilRenewal();
+			expect(signInsOn(sockets[0])).toBe(renewal + 1);
+			confirmUser(sockets[0], renewal, renewal + 1, false);
+		}
+		expect(authHarness.token).toHaveBeenCalledTimes(renewalsInNineHours + 1);
+		expect(sockets).toHaveLength(1);
+		expect(input.isConnected).toBe(true);
+		expect(input.value).toBe("half-typed");
+	});
+
+	it.each([500, 429])("keeps the page and its text when a renewal answers %i", async (status) => {
+		const { input } = await openPageWithText();
+		authHarness.token.mockResolvedValueOnce(failWith(status));
+		await untilRenewal();
+		expect(authHarness.token).toHaveBeenCalledTimes(2);
+		expect(signInsOn(sockets[0])).toBe(1);
+
+		await vi.advanceTimersByTimeAsync(1000);
+		expect(authHarness.token).toHaveBeenCalledTimes(3);
+		expect(signInsOn(sockets[0])).toBe(2);
+		expect(sockets).toHaveLength(1);
+		expect(input.isConnected).toBe(true);
+		expect(input.value).toBe("half-typed");
+	});
+
+	it("signs in again and reloads live data when the token ended without a connection", async () => {
+		const { input } = await openPageWithText();
+		authHarness.token.mockRejectedValue(new TypeError("Failed to fetch"));
+		sockets[0].receive({
+			type: "AuthError",
+			error: "Token expired",
+			baseVersion: 0,
+			authUpdateAttempted: false,
+		});
+		await vi.advanceTimersByTimeAsync(300_000);
+		expect(sockets).toHaveLength(1);
+		expect(input.isConnected).toBe(true);
+
+		authHarness.token.mockImplementation(async () => ({ data: { token: makeToken(9) } }));
+		window.dispatchEvent(new Event("online"));
+		await vi.advanceTimersByTimeAsync(100);
+		expect(sockets).toHaveLength(2);
+		expect(signInsOn(sockets[1])).toBe(1);
+		expect(messagesFor(sockets[1]).some((sent) => addsQuery(sent, "crm:listClients"))).toBe(true);
+		expect(input.isConnected).toBe(true);
+		expect(input.value).toBe("half-typed");
+	});
+
+	it.each([
+		"at the renewal",
+		"after a failed renewal",
+	])("closes the page at once when the session has ended, told %s", async (moment) => {
+		const { input } = await openPageWithText();
+		if (moment === "after a failed renewal") {
+			authHarness.token.mockResolvedValueOnce(failWith(500));
+		}
+		authHarness.token.mockResolvedValue(failWith(401));
+		await untilRenewal();
+		if (moment === "after a failed renewal") await vi.advanceTimersByTimeAsync(500);
+		await tick();
+		expect(input.isConnected).toBe(false);
+		expect(document.body.textContent).toContain("your session expired.");
+
+		const asked = authHarness.token.mock.calls.length;
+		await vi.advanceTimersByTimeAsync(3_600_000);
+		expect(authHarness.token).toHaveBeenCalledTimes(asked);
+	});
+
+	it.each([
+		"loses access",
+		"leaves the admin",
+	])("stops asking for a token when the admin %s", async (reason) => {
+		const { harness } = await openPageWithText();
+		authHarness.token.mockResolvedValue(failWith(500));
+		await untilRenewal();
+		await vi.advanceTimersByTimeAsync(5000);
+		const asked = authHarness.token.mock.calls.length;
+		expect(asked).toBeGreaterThan(2);
+
+		if (reason === "loses access") {
+			harness.setServerSession({ status: "unauthorized", email: adminSession.email });
+		} else {
+			component = null;
+			await unmount(harness);
+		}
+		await tick();
+		window.dispatchEvent(new Event("online"));
+		await vi.advanceTimersByTimeAsync(3_600_000);
+		expect(authHarness.token).toHaveBeenCalledTimes(asked);
 	});
 
 	it("offers an explicit recovery when the authenticated session cannot mint a token", async () => {
@@ -575,11 +693,6 @@ describe("admin layout Convex auth protocol and lifecycle", () => {
 		});
 
 		confirmUser(oldSocket, 0, 1, true);
-		await vi.waitFor(() => {
-			expect(tokenRequestCount).toBe(2);
-			expect(messagesFor(oldSocket).filter(authenticatesUser)).toHaveLength(2);
-		});
-		confirmUser(oldSocket, 1, 2, false);
 
 		const staleToken = deferred<string | null>();
 		const staleFetchStarted = deferred<void>();
