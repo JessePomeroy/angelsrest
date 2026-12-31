@@ -44,7 +44,7 @@
 	},
 	"dependencies": {
 		"@jessepomeroy/print-catalog": "workspace:^",
-		"stripe": "20.3.1"
+		"stripe": "23.4.0"
 	},
 	"devDependencies": {
 		"convex": "^1.49.0",
