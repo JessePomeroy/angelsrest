@@ -72,5 +72,5 @@ export const printSetData = {
 		framedEnabled: true,
 		frameMarkupMultiplier: 1,
 	},
-	images: [{ full: preview, thumb: preview, original: preview, alt: "Fixture print" }],
+	images: [{ full: preview, thumb: preview, original: preview, alt: "Fixture print", width: 640, height: 480 }],
 } satisfies import("../../../src/routes/shop/sets/[slug]/$types").PageData;

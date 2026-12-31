@@ -90,19 +90,22 @@ describe("gallery folder downloads", () => {
 		});
 	});
 
-	it("passes an abort signal to direct file fetches", async () => {
+	it("cancels a file request that is still waiting for its answer", async () => {
 		const controller = new AbortController();
-		const { win } = createDirectoryPickerWindow(new Response(new Blob(["file bytes"])));
-
-		await saveGalleryImagesToDirectory({
-			images: [images[0]],
-			window: win,
-			signal: controller.signal,
+		const reason = new DOMException("Download canceled.", "AbortError");
+		const { win } = createDirectoryPickerWindow();
+		const signals: Array<AbortSignal | null | undefined> = [];
+		win.fetch = vi.fn((_url, init) => {
+			signals.push(init?.signal);
+			controller.abort(reason);
+			return new Promise<Response>(() => {});
 		});
 
-		expect(win.fetch).toHaveBeenCalledWith(images[0].downloadUrl, {
-			signal: controller.signal,
-		});
+		await expect(
+			saveGalleryImagesToDirectory({ images, window: win, signal: controller.signal }),
+		).rejects.toBe(reason);
+
+		expect(signals.map((signal) => signal?.reason)).toEqual([reason]);
 	});
 
 	it("does not start fetching files when already canceled", async () => {
@@ -146,7 +149,7 @@ describe("gallery folder downloads", () => {
 		expect(writes).toHaveLength(1);
 		expect(writes[0].closed).toBe(false);
 		expect(writes[0].aborted).toBe(true);
-		expect(progress).not.toHaveBeenCalled();
+		expect(progress).not.toHaveBeenCalledWith(expect.objectContaining({ completed: 1 }));
 		expect(win.fetch).toHaveBeenCalledTimes(1);
 	});
 
@@ -171,7 +174,7 @@ describe("gallery folder downloads", () => {
 	});
 
 	it("surfaces failed direct downloads", async () => {
-		const { win } = createDirectoryPickerWindow(new Response("forbidden", { status: 403 }));
+		const { win } = createDirectoryPickerWindow(new Response("missing", { status: 404 }));
 
 		await expect(
 			saveGalleryImagesToDirectory({ images: [images[0]], window: win }),

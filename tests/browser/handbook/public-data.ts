@@ -15,7 +15,7 @@ export const demonstrationProduct = {
 	title: "Photographic field notes", slug: "handbook-example",
 	description: "A fictional product for documenting the implemented shop template.",
 	category: "merchandise", price: 24, inStock: true, featured: false,
-	images: [{ full: image.src, thumbnail: image.src, original: image.src, alt: image.alt }],
+	images: [{ full: image.src, thumbnail: image.src, original: image.src, alt: image.alt, width: image.width, height: image.height }],
 };
 export const demonstrationPost: BlogPostDetail = {
 	siteUrl: "https://example.invalid", title: "A study in available light", slug: "handbook-example",

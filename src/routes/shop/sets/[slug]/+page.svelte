@@ -91,6 +91,8 @@ function handleAddToCart(event: MouseEvent) {
 						<div class="image-cell">
 							<img data-water-lens
 								src={(image as ProductImage).thumb}
+								width={image.width}
+								height={image.height}
 								alt={image.alt}
 								loading="lazy"
 								class="set-image"
