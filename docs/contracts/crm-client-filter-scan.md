@@ -27,10 +27,21 @@ it is not a complete tag catalog or proof of selected-tag membership.
 ## Batches and continuation
 
 The requested candidate batch size must be an integer from 1 through 50. Each
-call performs one native indexed pagination operation with fixed candidate limits
-of 50 rows and 1,000,000 bytes; callers cannot expand those limits. Selected-tag
-point checks and bounded tag enrichment are additional reads, not part of that
-candidate byte count. Only surviving candidates receive tag enrichment.
+call performs at most one native indexed pagination operation. Without a search
+or tag, and for every continued scan, its fixed candidate limits are 50 rows and
+1,000,000 bytes.
+
+The first call of a search or tag selection looks further, so that an older
+client does not take one request per 50. It reads up to 500 candidates, and stops
+once they pass about 1,000,000 bytes. When these are all candidates and the
+matches fit the requested batch, it returns them without a pagination operation.
+Otherwise it reads the same candidates again through one pagination operation,
+limited to 500 rows and 4,000,000 bytes, which ends before the first match that
+does not fit the batch.
+
+Callers cannot expand any of these limits. Selected-tag point checks and bounded
+tag enrichment are additional reads, not part of the candidate byte counts. Only
+surviving candidates receive tag enrichment.
 
 The response preserves native `isDone`, `continueCursor`, `splitCursor` and
 `pageStatus` metadata. `page` contains matching clients with bounded tags;
