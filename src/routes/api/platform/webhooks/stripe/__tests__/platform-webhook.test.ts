@@ -129,24 +129,27 @@ describe("platform Stripe webhook", () => {
 		["payment mode", { mode: "payment", customer: "cus_123", subscription: "sub_123" }],
 		["missing customer", { mode: "subscription", subscription: "sub_123" }],
 		["missing subscription", { mode: "subscription", customer: "cus_123" }],
-	] as const)("rejects forged or incomplete platform subscription metadata: %s", async (_label, fields) => {
-		mockVerifyStripeWebhook.mockResolvedValue(
-			makeEvent("checkout.session.completed", {
-				id: "cs_untrusted_123",
-				...fields,
-				metadata: {
-					type: "platform_subscription",
-					siteUrl: "client.example",
-				},
-			}),
-		);
+	] as const)(
+		"rejects forged or incomplete platform subscription metadata: %s",
+		async (_label, fields) => {
+			mockVerifyStripeWebhook.mockResolvedValue(
+				makeEvent("checkout.session.completed", {
+					id: "cs_untrusted_123",
+					...fields,
+					metadata: {
+						type: "platform_subscription",
+						siteUrl: "client.example",
+					},
+				}),
+			);
 
-		const response = await POST(makeRequest());
+			const response = await POST(makeRequest());
 
-		expect(response.status).toBe(200);
-		expect(mockConvexQuery).not.toHaveBeenCalled();
-		expect(mockConvexMutation).not.toHaveBeenCalled();
-	});
+			expect(response.status).toBe(200);
+			expect(mockConvexQuery).not.toHaveBeenCalled();
+			expect(mockConvexMutation).not.toHaveBeenCalled();
+		},
+	);
 
 	it.each([
 		["checkout.session.completed", { id: "cs_connected_123" }],

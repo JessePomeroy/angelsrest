@@ -31,9 +31,7 @@ import { parseCanonicalOrderNumber } from "../../../packages/crm-api/convex/help
 
 /** Shipping details extracted from `session.collected_information`. */
 export type ShippingDetails =
-	| Stripe.Checkout.Session.CollectedInformation.ShippingDetails
-	| null
-	| undefined;
+	Stripe.Checkout.Session.CollectedInformation.ShippingDetails | null | undefined;
 
 /** The fields used by fulfillment mail; full Stripe sessions are not required. */
 export type OrderEmailSession = Pick<

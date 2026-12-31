@@ -104,19 +104,16 @@ describe("catalog private Editor upload routes", () => {
 		expect(completeRoute.POST).toBeTypeOf("function");
 	});
 
-	it.each(
-		routeVectors,
-	)("delegates $name authorization to the real shared handler and existing stored-membership verifier for the matching deployment", async ({
-		post,
-		path,
-		body,
-	}) => {
-		expect(adminServerConfig.catalogPrivateEditorUpload).toBeDefined();
-		const response = await post({ request: sameOriginRequest(path, body) } as never);
+	it.each(routeVectors)(
+		"delegates $name authorization to the real shared handler and existing stored-membership verifier for the matching deployment",
+		async ({ post, path, body }) => {
+			expect(adminServerConfig.catalogPrivateEditorUpload).toBeDefined();
+			const response = await post({ request: sameOriginRequest(path, body) } as never);
 
-		expect(response.status).toBe(401);
-		await expect(response.json()).resolves.toEqual({ status: "unauthorized" });
-		expect(verifySiteAdminRequest).toHaveBeenCalledOnce();
-		expect(fetch).not.toHaveBeenCalled();
-	});
+			expect(response.status).toBe(401);
+			await expect(response.json()).resolves.toEqual({ status: "unauthorized" });
+			expect(verifySiteAdminRequest).toHaveBeenCalledOnce();
+			expect(fetch).not.toHaveBeenCalled();
+		},
+	);
 });

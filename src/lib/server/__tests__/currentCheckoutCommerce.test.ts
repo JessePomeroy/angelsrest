@@ -44,15 +44,18 @@ describe("current checkout authority failures", () => {
 		[null, "selection_changed", "query"],
 		[{}, "invalid_authority", "graph"],
 		[{ ...published, slug: "different-product" }, "invalid_authority", "graph"],
-	] as const)("classifies unavailable or invalid published authority %j", async (value, kind, phase) => {
-		const dependencies = boundaries();
-		dependencies.query.mockResolvedValue(value);
-		await expect(resolveCurrentCheckoutCommerce(selections, dependencies)).rejects.toMatchObject({
-			kind,
-			phase,
-		});
-		expect(dependencies.resolve).not.toHaveBeenCalled();
-	});
+	] as const)(
+		"classifies unavailable or invalid published authority %j",
+		async (value, kind, phase) => {
+			const dependencies = boundaries();
+			dependencies.query.mockResolvedValue(value);
+			await expect(resolveCurrentCheckoutCommerce(selections, dependencies)).rejects.toMatchObject({
+				kind,
+				phase,
+			});
+			expect(dependencies.resolve).not.toHaveBeenCalled();
+		},
+	);
 
 	it("classifies an unexpected resolver failure without exposing its details", async () => {
 		const dependencies = boundaries();
@@ -88,15 +91,15 @@ describe("current checkout authority failures", () => {
 		expect(dependencies.resolve).toHaveBeenCalledOnce();
 	});
 
-	it.each([
-		"query",
-		"resolve",
-	] as const)("preserves an already classified %s failure", async (boundary) => {
-		const dependencies = boundaries();
-		const failure = new CurrentCheckoutCommerceError("selection_changed", "graph");
-		dependencies[boundary].mockRejectedValue(failure);
-		await expect(resolveCurrentCheckoutCommerce(selections, dependencies)).rejects.toBe(failure);
-	});
+	it.each(["query", "resolve"] as const)(
+		"preserves an already classified %s failure",
+		async (boundary) => {
+			const dependencies = boundaries();
+			const failure = new CurrentCheckoutCommerceError("selection_changed", "graph");
+			dependencies[boundary].mockRejectedValue(failure);
+			await expect(resolveCurrentCheckoutCommerce(selections, dependencies)).rejects.toBe(failure);
+		},
+	);
 
 	it("denies an already aborted checkout without starting backend work", async () => {
 		const dependencies = boundaries();
@@ -109,28 +112,28 @@ describe("current checkout authority failures", () => {
 		expect(dependencies.resolve).not.toHaveBeenCalled();
 	});
 
-	it.each([
-		"query",
-		"resolve",
-	] as const)("bounds a pending %s even if the backend ignores abort", async (boundary) => {
-		const dependencies = boundaries();
-		const controller = new AbortController();
-		const entered = Promise.withResolvers<void>();
-		dependencies[boundary].mockImplementation(() => {
-			entered.resolve();
-			return new Promise<never>(() => {});
-		});
-		const pending = resolveCurrentCheckoutCommerce(selections, {
-			...dependencies,
-			signal: controller.signal,
-		});
-		const rejected = expect(pending).rejects.toMatchObject({
-			kind: "unavailable",
-			phase: boundary === "query" ? "query" : "resolver",
-		});
-		await entered.promise;
-		controller.abort();
-		await rejected;
-		expect(dependencies[boundary].mock.calls[0][1]).toBe(controller.signal);
-	});
+	it.each(["query", "resolve"] as const)(
+		"bounds a pending %s even if the backend ignores abort",
+		async (boundary) => {
+			const dependencies = boundaries();
+			const controller = new AbortController();
+			const entered = Promise.withResolvers<void>();
+			dependencies[boundary].mockImplementation(() => {
+				entered.resolve();
+				return new Promise<never>(() => {});
+			});
+			const pending = resolveCurrentCheckoutCommerce(selections, {
+				...dependencies,
+				signal: controller.signal,
+			});
+			const rejected = expect(pending).rejects.toMatchObject({
+				kind: "unavailable",
+				phase: boundary === "query" ? "query" : "resolver",
+			});
+			await entered.promise;
+			controller.abort();
+			await rejected;
+			expect(dependencies[boundary].mock.calls[0][1]).toBe(controller.signal);
+		},
+	);
 });

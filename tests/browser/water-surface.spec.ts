@@ -100,7 +100,7 @@ async function holdCompletion(page: Page) {
 		const { getExtension, getProgramParameter } = WebGL2RenderingContext.prototype;
 		Reflect.set(window, "compiling", true);
 		Reflect.set(WebGL2RenderingContext.prototype, "getExtension", function (this: WebGL2RenderingContext, name: string) {
-			const extension = getExtension.call(this, name);
+			const extension = Reflect.apply(getExtension, this, [name]);
 			return name === "KHR_parallel_shader_compile" ? { COMPLETION_STATUS_KHR } : extension;
 		});
 		WebGL2RenderingContext.prototype.getProgramParameter = function (program, name) {

@@ -177,23 +177,26 @@ it.each([
 	["contact", "/about", {}],
 	["portfolio", "/gallery/hidden-draft", { galleryId: "gallery-one" }],
 	["product", "/shop/private-zine", { productId: "product-one" }],
-] as const)("renders %s through its real public projection without publishing", async (kind, path, resource) => {
-	const response = await issue(kind, { draftRevisionId: "draft-one", ...resource });
-	expect(response.status).toBe(200);
-	expect(response.headers.get("cache-control")).toContain("no-store");
-	const { previewUrl } = await response.json();
-	const url = new URL(previewUrl, "https://angelsrest.online");
-	expect(url.pathname).toBe(path);
-	const preview = await loadDraftPreview(url, cookies);
-	expect(preview?.kind).toBe(kind);
-	if (preview?.kind === "about")
-		expect(preview.content.about.introduction).toBe("Unpublished introduction");
-	if (preview?.kind === "portfolio") expect(preview.gallery?.title).toBe("Hidden draft");
-	if (preview?.kind === "product" && "product" in preview.product)
-		expect(preview.product.product.title).toBe("Private zine");
-	expect(state.membership).toHaveBeenCalledTimes(2);
-	expect(state.setAuth.mock.calls.map(([token]) => token)).toEqual([state.token, state.token]);
-});
+] as const)(
+	"renders %s through its real public projection without publishing",
+	async (kind, path, resource) => {
+		const response = await issue(kind, { draftRevisionId: "draft-one", ...resource });
+		expect(response.status).toBe(200);
+		expect(response.headers.get("cache-control")).toContain("no-store");
+		const { previewUrl } = await response.json();
+		const url = new URL(previewUrl, "https://angelsrest.online");
+		expect(url.pathname).toBe(path);
+		const preview = await loadDraftPreview(url, cookies);
+		expect(preview?.kind).toBe(kind);
+		if (preview?.kind === "about")
+			expect(preview.content.about.introduction).toBe("Unpublished introduction");
+		if (preview?.kind === "portfolio") expect(preview.gallery?.title).toBe("Hidden draft");
+		if (preview?.kind === "product" && "product" in preview.product)
+			expect(preview.product.product.title).toBe("Private zine");
+		expect(state.membership).toHaveBeenCalledTimes(2);
+		expect(state.setAuth.mock.calls.map(([token]) => token)).toEqual([state.token, state.token]);
+	},
+);
 
 it("does no private work for ordinary public visits and rejects anonymous or foreign members first", async () => {
 	expect(await loadDraftPreview(new URL("https://angelsrest.online/about"), cookies)).toBeNull();

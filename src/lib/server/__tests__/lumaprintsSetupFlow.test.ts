@@ -176,23 +176,22 @@ it("keeps setup entry and form action usable for clients stored with a full webs
 	expect(await loadLumaPrintsSetup(s.convex, siteUrl)).toMatchObject({ status: "connected" });
 });
 
-it.each([
-	undefined,
-	"false",
-	"1",
-])("keeps setup disabled for flag %s without querying an undeployed backend", async (flag) => {
-	const s = await fixture();
-	privateEnv.LUMAPRINTS_CLIENT_SETUP_ENABLED = flag;
-	expect(await loadLumaPrintsSetup(s.convex, s.input.siteUrl)).toMatchObject({
-		status: "disabled",
-		choices: [],
-	});
-	await expect(verifyAndRegisterLumaPrintsConnection(s.convex, s.input)).rejects.toThrow(
-		"not open yet",
-	);
-	expect(s.query).not.toHaveBeenCalled();
-	expect(s.fetchMock).not.toHaveBeenCalled();
-});
+it.each([undefined, "false", "1"])(
+	"keeps setup disabled for flag %s without querying an undeployed backend",
+	async (flag) => {
+		const s = await fixture();
+		privateEnv.LUMAPRINTS_CLIENT_SETUP_ENABLED = flag;
+		expect(await loadLumaPrintsSetup(s.convex, s.input.siteUrl)).toMatchObject({
+			status: "disabled",
+			choices: [],
+		});
+		await expect(verifyAndRegisterLumaPrintsConnection(s.convex, s.input)).rejects.toThrow(
+			"not open yet",
+		);
+		expect(s.query).not.toHaveBeenCalled();
+		expect(s.fetchMock).not.toHaveBeenCalled();
+	},
+);
 
 it("denies client and anonymous identities before reading credentials or making provider requests", async () => {
 	const s = await fixture();
@@ -221,18 +220,21 @@ it.each([
 	[false, false],
 	[true, false],
 	[false, true],
-])("requires both ownership/billing confirmations (%s/%s)", async (accountOwnershipConfirmed, billingConfirmed) => {
-	const s = await fixture();
-	await expect(
-		verifyAndRegisterLumaPrintsConnection(s.convex, {
-			...s.input,
-			accountOwnershipConfirmed,
-			billingConfirmed,
-		}),
-	).rejects.toThrow("Confirm");
-	expect(s.fetchMock).not.toHaveBeenCalled();
-	expect(s.mutation).not.toHaveBeenCalled();
-});
+])(
+	"requires both ownership/billing confirmations (%s/%s)",
+	async (accountOwnershipConfirmed, billingConfirmed) => {
+		const s = await fixture();
+		await expect(
+			verifyAndRegisterLumaPrintsConnection(s.convex, {
+				...s.input,
+				accountOwnershipConfirmed,
+				billingConfirmed,
+			}),
+		).rejects.toThrow("Confirm");
+		expect(s.fetchMock).not.toHaveBeenCalled();
+		expect(s.mutation).not.toHaveBeenCalled();
+	},
+);
 
 it("rejects another tenant's configured connection before provider access", async () => {
 	const s = await fixture();
@@ -245,29 +247,29 @@ it("rejects another tenant's configured connection before provider access", asyn
 	expect(s.fetchMock).not.toHaveBeenCalled();
 });
 
-it.each([
-	"API_SECRET",
-	"WEBHOOK_PASSWORD",
-])("does not save a connection missing %s", async (suffix) => {
-	const s = await fixture();
-	delete privateEnv[`LUMAPRINTS_CONNECTION_CLIENT1_${suffix}`];
-	await expect(verifyAndRegisterLumaPrintsConnection(s.convex, s.input)).rejects.toThrow();
-	expect(s.fetchMock).not.toHaveBeenCalled();
-	expect(s.mutation).not.toHaveBeenCalled();
-});
+it.each(["API_SECRET", "WEBHOOK_PASSWORD"])(
+	"does not save a connection missing %s",
+	async (suffix) => {
+		const s = await fixture();
+		delete privateEnv[`LUMAPRINTS_CONNECTION_CLIENT1_${suffix}`];
+		await expect(verifyAndRegisterLumaPrintsConnection(s.convex, s.input)).rejects.toThrow();
+		expect(s.fetchMock).not.toHaveBeenCalled();
+		expect(s.mutation).not.toHaveBeenCalled();
+	},
+);
 
-it.each([
-	"absent_store",
-	"unauthorized",
-])("does not bind after supplier verification failure: %s", async (failure) => {
-	const s = await fixture();
-	s.fetchMock.mockImplementation(async () =>
-		failure === "absent_store" ? Response.json([]) : new Response("Denied", { status: 401 }),
-	);
-	await expect(verifyAndRegisterLumaPrintsConnection(s.convex, s.input)).rejects.toThrow();
-	expect(s.mutation).not.toHaveBeenCalled();
-	expect(await s.t.run((ctx) => ctx.db.query("lumaprintsConnections").take(1))).toEqual([]);
-});
+it.each(["absent_store", "unauthorized"])(
+	"does not bind after supplier verification failure: %s",
+	async (failure) => {
+		const s = await fixture();
+		s.fetchMock.mockImplementation(async () =>
+			failure === "absent_store" ? Response.json([]) : new Response("Denied", { status: 401 }),
+		);
+		await expect(verifyAndRegisterLumaPrintsConnection(s.convex, s.input)).rejects.toThrow();
+		expect(s.mutation).not.toHaveBeenCalled();
+		expect(await s.t.run((ctx) => ctx.db.query("lumaprintsConnections").take(1))).toEqual([]);
+	},
+);
 
 it("concurrent and retried setup preserves one connection and original confirmations", async () => {
 	const s = await fixture();
@@ -297,22 +299,24 @@ it("recovers a lost persistence response without creating or moving a connection
 	expect(await s.t.run((ctx) => ctx.db.query("lumaprintsConnections").unique())).toEqual(saved);
 });
 
-it.each([
-	"authority",
-	"tenant",
-])("rechecks %s after the provider read before committing", async (change) => {
-	const s = await fixture();
-	s.fetchMock.mockImplementationOnce(async () => {
-		await s.t.run((ctx) =>
-			change === "authority"
-				? ctx.db.patch(s.creatorId, { adminEmails: [] })
-				: ctx.db.patch(s.clientIds[0], { tenantId: "tenant_00000000-0000-4000-8000-000000000001" }),
-		);
-		return Response.json([{ storeId: 101, storeName: "Fictional store" }]);
-	});
-	await expect(verifyAndRegisterLumaPrintsConnection(s.convex, s.input)).rejects.toThrow();
-	expect(await s.t.run((ctx) => ctx.db.query("lumaprintsConnections").take(1))).toEqual([]);
-});
+it.each(["authority", "tenant"])(
+	"rechecks %s after the provider read before committing",
+	async (change) => {
+		const s = await fixture();
+		s.fetchMock.mockImplementationOnce(async () => {
+			await s.t.run((ctx) =>
+				change === "authority"
+					? ctx.db.patch(s.creatorId, { adminEmails: [] })
+					: ctx.db.patch(s.clientIds[0], {
+							tenantId: "tenant_00000000-0000-4000-8000-000000000001",
+						}),
+			);
+			return Response.json([{ storeId: 101, storeName: "Fictional store" }]);
+		});
+		await expect(verifyAndRegisterLumaPrintsConnection(s.convex, s.input)).rejects.toThrow();
+		expect(await s.t.run((ctx) => ctx.db.query("lumaprintsConnections").take(1))).toEqual([]);
+	},
+);
 
 it("retains alias ownership and refuses reactivation after a future detachment", async () => {
 	const s = await fixture();

@@ -103,21 +103,15 @@ describe("buildLumaPrintsOrder", () => {
 		expect(buildLumaPrintsOrder("normalized-store", mockRecipient, mockItems).storeId).toBe(83765);
 	});
 
-	it.each([
-		undefined,
-		"",
-		"0",
-		"-1",
-		"1.5",
-		" 83765",
-		"8e4",
-		"9007199254740992",
-	])("rejects a non-positive, unsafe, or malformed store ID", (storeId) => {
-		privateEnv.LUMAPRINTS_STORE_ID = storeId;
-		expect(() => buildLumaPrintsOrder("invalid-store", mockRecipient, mockItems)).toThrow(
-			LumaPrintsError,
-		);
-	});
+	it.each([undefined, "", "0", "-1", "1.5", " 83765", "8e4", "9007199254740992"])(
+		"rejects a non-positive, unsafe, or malformed store ID",
+		(storeId) => {
+			privateEnv.LUMAPRINTS_STORE_ID = storeId;
+			expect(() => buildLumaPrintsOrder("invalid-store", mockRecipient, mockItems)).toThrow(
+				LumaPrintsError,
+			);
+		},
+	);
 
 	it("maps recipient fields correctly", () => {
 		const order = buildLumaPrintsOrder("order-1", mockRecipient, mockItems);
@@ -293,53 +287,53 @@ describe("LumaPrints request deadlines", () => {
 		expect((init.signal as AbortSignal).aborted).toBe(false);
 	});
 
-	it.each([
-		"transport",
-		"stream",
-	] as const)("shares one reconciliation budget across pages and %s consumption", async (phase) => {
-		let now = 0;
-		const clock = vi.spyOn(Date, "now").mockImplementation(() => now);
-		const timeout = vi.spyOn(AbortSignal, "timeout");
-		const fetchMock = vi
-			.fn()
-			.mockImplementationOnce(async () => {
-				now = 14_000;
-				return providerPage([listedOrder("other", "10000000001")], {
-					totalOrders: 2,
-					currentPage: 1,
-					totalPages: 2,
+	it.each(["transport", "stream"] as const)(
+		"shares one reconciliation budget across pages and %s consumption",
+		async (phase) => {
+			let now = 0;
+			const clock = vi.spyOn(Date, "now").mockImplementation(() => now);
+			const timeout = vi.spyOn(AbortSignal, "timeout");
+			const fetchMock = vi
+				.fn()
+				.mockImplementationOnce(async () => {
+					now = 14_000;
+					return providerPage([listedOrder("other", "10000000001")], {
+						totalOrders: 2,
+						currentPage: 1,
+						totalPages: 2,
+					});
+				})
+				.mockImplementationOnce(async () => {
+					const expired = new DOMException("timed out", "TimeoutError");
+					if (phase === "transport") {
+						now = 20_000;
+						throw expired;
+					}
+					return new Response(
+						new ReadableStream({
+							pull(controller) {
+								now = 20_000;
+								controller.error(expired);
+							},
+						}),
+						{ headers: { "content-type": "application/json" } },
+					);
 				});
-			})
-			.mockImplementationOnce(async () => {
-				const expired = new DOMException("timed out", "TimeoutError");
-				if (phase === "transport") {
-					now = 20_000;
-					throw expired;
-				}
-				return new Response(
-					new ReadableStream({
-						pull(controller) {
-							now = 20_000;
-							controller.error(expired);
-						},
-					}),
-					{ headers: { "content-type": "application/json" } },
-				);
-			});
-		vi.stubGlobal("fetch", fetchMock);
-		try {
-			await expect(findOrderByExternalId("cs_test_1234567890abcdef")).rejects.toMatchObject({
-				disposition: "retryable",
-				retryReason: "resource_bound",
-				message: "Order reconciliation response exceeded its time bound",
-			});
-			expect(timeout.mock.calls.map(([duration]) => duration)).toEqual([15_000, 6_000]);
-			expect(fetchMock).toHaveBeenCalledTimes(2);
-		} finally {
-			clock.mockRestore();
-			timeout.mockRestore();
-		}
-	});
+			vi.stubGlobal("fetch", fetchMock);
+			try {
+				await expect(findOrderByExternalId("cs_test_1234567890abcdef")).rejects.toMatchObject({
+					disposition: "retryable",
+					retryReason: "resource_bound",
+					message: "Order reconciliation response exceeded its time bound",
+				});
+				expect(timeout.mock.calls.map(([duration]) => duration)).toEqual([15_000, 6_000]);
+				expect(fetchMock).toHaveBeenCalledTimes(2);
+			} finally {
+				clock.mockRestore();
+				timeout.mockRestore();
+			}
+		},
+	);
 
 	it("surfaces timeout failures as uncertain create outcomes", async () => {
 		const timeoutError = new Error("request timed out");
@@ -495,21 +489,24 @@ describe("createOrder", () => {
 		[10000000001, "10000000001"],
 		["10000000002", "10000000002"],
 		["9007199254740992", "9007199254740992"],
-	] as const)("normalizes documented numeric or canonical-string order numbers", async (value, expected) => {
-		vi.stubGlobal(
-			"fetch",
-			vi
-				.fn()
-				.mockResolvedValue(
-					providerJson({ message: "queued", orderNumber: value, providerVersion: 2 }),
-				),
-		);
+	] as const)(
+		"normalizes documented numeric or canonical-string order numbers",
+		async (value, expected) => {
+			vi.stubGlobal(
+				"fetch",
+				vi
+					.fn()
+					.mockResolvedValue(
+						providerJson({ message: "queued", orderNumber: value, providerVersion: 2 }),
+					),
+			);
 
-		const result = await createOrder(
-			buildLumaPrintsOrder("success-order", mockRecipient, mockItems),
-		);
-		expect(result).toEqual({ orderNumber: expected });
-	});
+			const result = await createOrder(
+				buildLumaPrintsOrder("success-order", mockRecipient, mockItems),
+			);
+			expect(result).toEqual({ orderNumber: expected });
+		},
+	);
 
 	it.each([
 		{},
@@ -536,27 +533,27 @@ describe("createOrder", () => {
 		});
 	});
 
-	it.each([
-		"Application/JSON ; Charset = UTF-8",
-		'application/json;charset="uTf-8"',
-	])("accepts JSON media types and UTF-8 charset case with optional whitespace", async (contentType) => {
-		const body = JSON.stringify({ message: "queued", orderNumber: 10000000001 });
-		vi.stubGlobal(
-			"fetch",
-			vi.fn().mockResolvedValue(
-				new Response(body, {
-					headers: {
-						"content-type": contentType,
-						"content-encoding": " GZip , BR ",
-					},
-				}),
-			),
-		);
+	it.each(["Application/JSON ; Charset = UTF-8", 'application/json;charset="uTf-8"'])(
+		"accepts JSON media types and UTF-8 charset case with optional whitespace",
+		async (contentType) => {
+			const body = JSON.stringify({ message: "queued", orderNumber: 10000000001 });
+			vi.stubGlobal(
+				"fetch",
+				vi.fn().mockResolvedValue(
+					new Response(body, {
+						headers: {
+							"content-type": contentType,
+							"content-encoding": " GZip , BR ",
+						},
+					}),
+				),
+			);
 
-		await expect(
-			createOrder(buildLumaPrintsOrder("media-order", mockRecipient, mockItems)),
-		).resolves.toEqual({ orderNumber: "10000000001" });
-	});
+			await expect(
+				createOrder(buildLumaPrintsOrder("media-order", mockRecipient, mockItems)),
+			).resolves.toEqual({ orderNumber: "10000000001" });
+		},
+	);
 
 	it("bounds and strictly media-checks the create response before parsing", async () => {
 		for (const response of [
@@ -588,35 +585,37 @@ describe("createOrder", () => {
 		}
 	});
 
-	it.each([
-		400, 406,
-	])("treats documented create non-acceptance status %s as definitely rejected", async (status) => {
-		vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(null, { status })));
-		const thrown = await createOrder(
-			buildLumaPrintsOrder("rejected-order", mockRecipient, mockItems),
-		).catch((error: unknown) => error);
-		expect(thrown).toMatchObject({
-			name: "LumaPrintsSubmissionError",
-			disposition: "definitely_rejected",
-			details: { operation: "create_order", phase: "status", statusCode: status },
-		});
-		expect(classifyLumaPrintsFailure(thrown)).toBe("permanent");
-	});
+	it.each([400, 406])(
+		"treats documented create non-acceptance status %s as definitely rejected",
+		async (status) => {
+			vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(null, { status })));
+			const thrown = await createOrder(
+				buildLumaPrintsOrder("rejected-order", mockRecipient, mockItems),
+			).catch((error: unknown) => error);
+			expect(thrown).toMatchObject({
+				name: "LumaPrintsSubmissionError",
+				disposition: "definitely_rejected",
+				details: { operation: "create_order", phase: "status", statusCode: status },
+			});
+			expect(classifyLumaPrintsFailure(thrown)).toBe("permanent");
+		},
+	);
 
-	it.each([
-		401, 403, 408, 418, 422, 429, 500, 503,
-	])("keeps non-final create status %s uncertain", async (status) => {
-		vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(null, { status })));
-		const thrown = await createOrder(
-			buildLumaPrintsOrder("uncertain-order", mockRecipient, mockItems),
-		).catch((error: unknown) => error);
-		expect(thrown).toMatchObject({
-			name: "LumaPrintsSubmissionError",
-			disposition: "uncertain",
-			details: { operation: "create_order", phase: "status", statusCode: status },
-		});
-		expect(classifyLumaPrintsFailure(thrown)).toBe("transient");
-	});
+	it.each([401, 403, 408, 418, 422, 429, 500, 503])(
+		"keeps non-final create status %s uncertain",
+		async (status) => {
+			vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(null, { status })));
+			const thrown = await createOrder(
+				buildLumaPrintsOrder("uncertain-order", mockRecipient, mockItems),
+			).catch((error: unknown) => error);
+			expect(thrown).toMatchObject({
+				name: "LumaPrintsSubmissionError",
+				disposition: "uncertain",
+				details: { operation: "create_order", phase: "status", statusCode: status },
+			});
+			expect(classifyLumaPrintsFailure(thrown)).toBe("transient");
+		},
+	);
 });
 
 describe("confirmOrder", () => {
@@ -626,32 +625,31 @@ describe("confirmOrder", () => {
 	beforeEach(() => {
 		vi.unstubAllGlobals();
 	});
-	it.each([
-		"AR-ORD-015",
-		"AR-ORD-1000",
-	])("confirms a readable store reference exactly: %s", async (reference) => {
-		vi.stubGlobal(
-			"fetch",
-			vi
-				.fn()
-				.mockResolvedValue(providerJson({ orderNumber, externalId: reference, storeId: "83765" })),
-		);
-		await expect(confirmOrder(orderNumber, reference)).resolves.toBe(true);
-	});
-	it.each([
-		"ORD-015",
-		"ar-ORD-015",
-		"AR-ORD-000",
-		"AR-ORD-0015",
-		"AR-ORD-9007199254740992",
-	])("rejects a noncanonical readable reference before provider I/O: %s", async (reference) => {
-		const fetchMock = vi.fn();
-		vi.stubGlobal("fetch", fetchMock);
-		await expect(confirmOrder(orderNumber, reference)).rejects.toMatchObject({
-			reconciliationClass: "client_error",
-		});
-		expect(fetchMock).not.toHaveBeenCalled();
-	});
+	it.each(["AR-ORD-015", "AR-ORD-1000"])(
+		"confirms a readable store reference exactly: %s",
+		async (reference) => {
+			vi.stubGlobal(
+				"fetch",
+				vi
+					.fn()
+					.mockResolvedValue(
+						providerJson({ orderNumber, externalId: reference, storeId: "83765" }),
+					),
+			);
+			await expect(confirmOrder(orderNumber, reference)).resolves.toBe(true);
+		},
+	);
+	it.each(["ORD-015", "ar-ORD-015", "AR-ORD-000", "AR-ORD-0015", "AR-ORD-9007199254740992"])(
+		"rejects a noncanonical readable reference before provider I/O: %s",
+		async (reference) => {
+			const fetchMock = vi.fn();
+			vi.stubGlobal("fetch", fetchMock);
+			await expect(confirmOrder(orderNumber, reference)).rejects.toMatchObject({
+				reconciliationClass: "client_error",
+			});
+			expect(fetchMock).not.toHaveBeenCalled();
+		},
+	);
 
 	it("confirms only the exact queued order identity and treats 404 as pending", async () => {
 		const fetchMock = vi
@@ -674,26 +672,32 @@ describe("confirmOrder", () => {
 		[{ externalId, storeId: "83765" }, "response_contract"],
 		[{ orderNumber, externalId: `${externalId}x`, storeId: "83765" }, "ambiguous_result"],
 		[{ orderNumber, externalId, storeId: "83766" }, "ambiguous_result"],
-	] as const)("blocks malformed or mismatched provider identity", async (body, reconciliationClass) => {
-		vi.stubGlobal("fetch", vi.fn().mockResolvedValue(providerJson(body)));
-		await expect(confirmOrder(orderNumber, externalId)).rejects.toMatchObject({
-			disposition: "blocked",
-			reconciliationClass,
-		});
-	});
+	] as const)(
+		"blocks malformed or mismatched provider identity",
+		async (body, reconciliationClass) => {
+			vi.stubGlobal("fetch", vi.fn().mockResolvedValue(providerJson(body)));
+			await expect(confirmOrder(orderNumber, externalId)).rejects.toMatchObject({
+				disposition: "blocked",
+				reconciliationClass,
+			});
+		},
+	);
 
 	it.each([
 		[429, "retryable", undefined],
 		[503, "retryable", undefined],
 		[403, "blocked", "provider_rejected"],
-	] as const)("classifies confirmation status %s", async (status, disposition, reconciliationClass) => {
-		vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(null, { status })));
-		await expect(confirmOrder(orderNumber, externalId)).rejects.toMatchObject({
-			disposition,
-			retryReason: disposition === "retryable" ? "rate_or_server" : undefined,
-			...(reconciliationClass ? { reconciliationClass } : {}),
-		});
-	});
+	] as const)(
+		"classifies confirmation status %s",
+		async (status, disposition, reconciliationClass) => {
+			vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(null, { status })));
+			await expect(confirmOrder(orderNumber, externalId)).rejects.toMatchObject({
+				disposition,
+				retryReason: disposition === "retryable" ? "rate_or_server" : undefined,
+				...(reconciliationClass ? { reconciliationClass } : {}),
+			});
+		},
+	);
 });
 
 describe("findOrderByExternalId", () => {

@@ -378,19 +378,16 @@ describe("Convex Shop page-shape adapter", () => {
 		expect(output).not.toMatch(/productId|revisionId|private|hash|provenance|capabilit|credential/);
 	});
 
-	it.each([
-		"zine",
-		"postcard",
-		"tapestry",
-		"digital_download",
-		"merchandise",
-	])("rejects print selectors on a fixed-price %s projection", (kind) => {
-		const value = projection(kind);
-		const printVariant = first(projection("print").variants);
-		first(value.variants).materialOption = printVariant.materialOption;
-		first(value.variants).sizeOption = printVariant.sizeOption;
-		expect(() => adaptConvexProduct(value)).toThrow(ConvexShopProjectionError);
-	});
+	it.each(["zine", "postcard", "tapestry", "digital_download", "merchandise"])(
+		"rejects print selectors on a fixed-price %s projection",
+		(kind) => {
+			const value = projection(kind);
+			const printVariant = first(projection("print").variants);
+			first(value.variants).materialOption = printVariant.materialOption;
+			first(value.variants).sizeOption = printVariant.sizeOption;
+			expect(() => adaptConvexProduct(value)).toThrow(ConvexShopProjectionError);
+		},
+	);
 
 	it("preserves every tapestry gallery image in its saved order with its own alt text", () => {
 		const tapestry = projection("tapestry");
@@ -516,13 +513,14 @@ describe("Convex Shop page-shape adapter", () => {
 						.derivatives as Record<string, Record<string, unknown>>
 				).card.width = 1),
 		],
-	] satisfies Array<
-		[string, (value: Record<string, unknown>) => void]
-	>)("rejects malformed %s facts", (_name, mutate) => {
-		const value = structuredClone(projection("print")) as unknown as Record<string, unknown>;
-		mutate(value);
-		expect(() => adaptConvexProduct(value)).toThrow(ConvexShopProjectionError);
-	});
+	] satisfies Array<[string, (value: Record<string, unknown>) => void]>)(
+		"rejects malformed %s facts",
+		(_name, mutate) => {
+			const value = structuredClone(projection("print")) as unknown as Record<string, unknown>;
+			mutate(value);
+			expect(() => adaptConvexProduct(value)).toThrow(ConvexShopProjectionError);
+		},
+	);
 
 	it("requires plain records with exact own keys at every projection level", () => {
 		for (const path of [
@@ -568,13 +566,14 @@ describe("shop cards", () => {
 		["set details on a single product", (value) => (value.printSet = card("print_set").printSet)],
 		["a set without details", (value) => (value.productKind = "print_set")],
 		["an unexpected field", (value) => (value.privateObjectKey = "closed")],
-	] satisfies Array<
-		[string, (value: Record<string, unknown>) => void]
-	>)("rejects a card with %s", (_name, mutate) => {
-		const value = card("print") as Record<string, unknown>;
-		mutate(value);
-		expect(() => adaptConvexShopCards([card("zine"), value])).toThrow(ConvexShopProjectionError);
-	});
+	] satisfies Array<[string, (value: Record<string, unknown>) => void]>)(
+		"rejects a card with %s",
+		(_name, mutate) => {
+			const value = card("print") as Record<string, unknown>;
+			mutate(value);
+			expect(() => adaptConvexShopCards([card("zine"), value])).toThrow(ConvexShopProjectionError);
+		},
+	);
 });
 
 describe("Convex-only Shop runtime", () => {

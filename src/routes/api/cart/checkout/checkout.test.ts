@@ -118,28 +118,28 @@ describe("cart checkout", () => {
 		);
 	});
 
-	it.each([
-		undefined,
-		"tenant_05eb6092-5d8c-43ce-ad26-1a59522bd07c",
-	])("rejects a missing or different tenant under an explicitly pinned host control", async (tenantId) => {
-		mocks.assertOpen.mockReturnValue({
-			state: "open",
-			generation: 7,
-			tenantId: "tenant_05eb6092-5d8c-43ce-ad26-1a59522bd07b",
-		});
-		mocks.resolveTenant.mockResolvedValue({ siteUrl: "angelsrest.online", tenantId });
-		const request = new Request("https://www.angelsrest.online/api/cart/checkout", {
-			method: "POST",
-			headers: { "Content-Type": "application/json" },
-			body: JSON.stringify({
-				items: [{ productSlug: "tapestry-one", type: "print", quantity: 1 }],
-			}),
-		});
-		await expect(
-			POST({ request, cookies: {} } as Parameters<typeof POST>[0]),
-		).rejects.toMatchObject({ status: 503 });
-		expect(mocks.createHandle).not.toHaveBeenCalled();
-	});
+	it.each([undefined, "tenant_05eb6092-5d8c-43ce-ad26-1a59522bd07c"])(
+		"rejects a missing or different tenant under an explicitly pinned host control",
+		async (tenantId) => {
+			mocks.assertOpen.mockReturnValue({
+				state: "open",
+				generation: 7,
+				tenantId: "tenant_05eb6092-5d8c-43ce-ad26-1a59522bd07b",
+			});
+			mocks.resolveTenant.mockResolvedValue({ siteUrl: "angelsrest.online", tenantId });
+			const request = new Request("https://www.angelsrest.online/api/cart/checkout", {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({
+					items: [{ productSlug: "tapestry-one", type: "print", quantity: 1 }],
+				}),
+			});
+			await expect(
+				POST({ request, cookies: {} } as Parameters<typeof POST>[0]),
+			).rejects.toMatchObject({ status: 503 });
+			expect(mocks.createHandle).not.toHaveBeenCalled();
+		},
+	);
 
 	it("uses only Convex-resolved price and snapshot identity for a fixed-price line", async () => {
 		const request = new Request("https://www.angelsrest.online/api/cart/checkout", {
@@ -276,36 +276,39 @@ describe("cart checkout", () => {
 		["selection_changed", 409, "CONFLICT", CHECKOUT_SELECTION_CHANGED_MESSAGE],
 		["unavailable", 503, "UNAVAILABLE", CHECKOUT_UNAVAILABLE_MESSAGE],
 		["invalid_authority", 500, "UPSTREAM_FAILED", CHECKOUT_FAILED_MESSAGE],
-	] as const)("maps %s catalog authority failure to a safe %i response", async (kind, status, code, message) => {
-		const failure = new CurrentCheckoutCommerceError(kind, "graph");
-		mocks.resolveCurrentCommerce.mockRejectedValue(failure);
-		const request = new Request("https://www.angelsrest.online/api/cart/checkout", {
-			method: "POST",
-			headers: { "Content-Type": "application/json" },
-			body: JSON.stringify({
-				items: [
-					{
-						productSlug: "print-one",
-						type: "print",
-						quantity: 1,
-						paperIndex: 0,
-					},
-				],
-			}),
-		});
+	] as const)(
+		"maps %s catalog authority failure to a safe %i response",
+		async (kind, status, code, message) => {
+			const failure = new CurrentCheckoutCommerceError(kind, "graph");
+			mocks.resolveCurrentCommerce.mockRejectedValue(failure);
+			const request = new Request("https://www.angelsrest.online/api/cart/checkout", {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({
+					items: [
+						{
+							productSlug: "print-one",
+							type: "print",
+							quantity: 1,
+							paperIndex: 0,
+						},
+					],
+				}),
+			});
 
-		await expect(
-			POST({ request, cookies: {} } as Parameters<typeof POST>[0]),
-		).rejects.toMatchObject({ status, body: { code, message } });
-		expect(mocks.createHandle).not.toHaveBeenCalled();
-		expect(mocks.log).toHaveBeenCalledWith({
-			event: "cart_checkout.failed",
-			level: kind === "selection_changed" ? "warn" : "error",
-			stage: "checkout_catalog",
-			...(kind === "selection_changed" ? {} : { error: failure }),
-			meta: { failureKind: kind, failurePhase: "graph" },
-		});
-	});
+			await expect(
+				POST({ request, cookies: {} } as Parameters<typeof POST>[0]),
+			).rejects.toMatchObject({ status, body: { code, message } });
+			expect(mocks.createHandle).not.toHaveBeenCalled();
+			expect(mocks.log).toHaveBeenCalledWith({
+				event: "cart_checkout.failed",
+				level: kind === "selection_changed" ? "warn" : "error",
+				stage: "checkout_catalog",
+				...(kind === "selection_changed" ? {} : { error: failure }),
+				meta: { failureKind: kind, failurePhase: "graph" },
+			});
+		},
+	);
 
 	it.each([
 		"checkout_snapshot",
@@ -313,30 +316,33 @@ describe("cart checkout", () => {
 		"checkout_tenant",
 		"checkout_stripe",
 		"checkout_internal",
-	] as const)("preserves the truthful %s log stage while sanitizing session failure", async (stage) => {
-		const failure = new CheckoutSessionStageError(stage, new Error("private failure"));
-		mocks.createHandle.mockRejectedValue(failure);
-		const request = new Request("https://www.angelsrest.online/api/cart/checkout", {
-			method: "POST",
-			headers: { "Content-Type": "application/json" },
-			body: JSON.stringify({
-				items: [{ productSlug: "tapestry-one", type: "print", quantity: 1 }],
-			}),
-		});
+	] as const)(
+		"preserves the truthful %s log stage while sanitizing session failure",
+		async (stage) => {
+			const failure = new CheckoutSessionStageError(stage, new Error("private failure"));
+			mocks.createHandle.mockRejectedValue(failure);
+			const request = new Request("https://www.angelsrest.online/api/cart/checkout", {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({
+					items: [{ productSlug: "tapestry-one", type: "print", quantity: 1 }],
+				}),
+			});
 
-		await expect(
-			POST({ request, cookies: {} } as Parameters<typeof POST>[0]),
-		).rejects.toMatchObject({
-			status: 500,
-			body: { code: "UPSTREAM_FAILED", message: CHECKOUT_FAILED_MESSAGE },
-		});
-		expect(mocks.log).toHaveBeenCalledWith({
-			event: "cart_checkout.failed",
-			level: "error",
-			stage,
-			error: failure,
-		});
-	});
+			await expect(
+				POST({ request, cookies: {} } as Parameters<typeof POST>[0]),
+			).rejects.toMatchObject({
+				status: 500,
+				body: { code: "UPSTREAM_FAILED", message: CHECKOUT_FAILED_MESSAGE },
+			});
+			expect(mocks.log).toHaveBeenCalledWith({
+				event: "cart_checkout.failed",
+				level: "error",
+				stage,
+				error: failure,
+			});
+		},
+	);
 
 	it("sanitizes and classifies eager Stripe configuration failure", async () => {
 		const failure = new Error("private Stripe configuration");

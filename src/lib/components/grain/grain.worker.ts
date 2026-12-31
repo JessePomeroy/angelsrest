@@ -1,9 +1,7 @@
 import { createGrainRenderer, type GrainRenderer } from "./renderer";
 
 export type GrainMessage =
-	| { canvas: OffscreenCanvas }
-	| { width: number; height: number }
-	| { active: boolean };
+	{ canvas: OffscreenCanvas } | { width: number; height: number } | { active: boolean };
 
 let renderer: GrainRenderer | null = null;
 

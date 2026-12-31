@@ -30,9 +30,7 @@ export type BlogCategory = {
 };
 
 export type BlogTextMark =
-	| { type: "strong" }
-	| { type: "emphasis" }
-	| { type: "link"; href: string };
+	{ type: "strong" } | { type: "emphasis" } | { type: "link"; href: string };
 
 export type BlogTextSpan = {
 	text: string;

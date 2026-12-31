@@ -3,8 +3,7 @@ import { TURNSTILE_VERIFY_URL } from "$lib/config/turnstile";
 const MAX_TURNSTILE_TOKEN_LENGTH = 2_048;
 
 export type TurnstileVerification =
-	| { success: true }
-	| { success: false; reason: "missing" | "rejected" | "unavailable" };
+	{ success: true } | { success: false; reason: "missing" | "rejected" | "unavailable" };
 
 interface VerifyTurnstileOptions {
 	token: unknown;

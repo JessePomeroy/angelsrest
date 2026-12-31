@@ -19,15 +19,14 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
-test.each([
-	"PUBLIC_SITE_URL",
-	"PUBLIC_CONVEX_URL",
-	"PUBLIC_CONVEX_SITE_URL",
-])("a partial staging configuration fails closed: %s", async (key) => {
-	delete publicEnv[key];
-	const { isStagingEnvironment } = await import("../runtimeConfig");
-	expect(() => isStagingEnvironment()).toThrow("Staging isolation");
-});
+test.each(["PUBLIC_SITE_URL", "PUBLIC_CONVEX_URL", "PUBLIC_CONVEX_SITE_URL"])(
+	"a partial staging configuration fails closed: %s",
+	async (key) => {
+		delete publicEnv[key];
+		const { isStagingEnvironment } = await import("../runtimeConfig");
+		expect(() => isStagingEnvironment()).toThrow("Staging isolation");
+	},
+);
 
 test("staging rejects live payment keys and live supplier endpoints", async () => {
 	const { getStripeSecretKey, getLumaPrintsRuntimeConfig } = await import("../runtimeConfig");
@@ -61,34 +60,30 @@ test("slash-suffixed staging origins retain every provider guard", async () => {
 	expect(() => config.getLumaPrintsRuntimeConfig()).toThrow("Staging LumaPrints sandbox");
 });
 
-test.each([
-	"uppercase",
-	"default-port",
-	"dns-dot",
-	"http",
-	"path",
-	"credentials",
-])("noncanonical staging URLs cannot fall back to production: %s", async (variant) => {
-	for (const key of Object.keys(publicEnv)) {
-		const value = publicEnv[key];
-		if (!value) throw new Error("Expected staging fixture URL");
-		const url = new URL(value);
-		publicEnv[key] =
-			variant === "uppercase"
-				? value.toUpperCase()
-				: variant === "default-port"
-					? `${value}:443`
-					: variant === "dns-dot"
-						? `${value}.`
-						: variant === "http"
-							? value.replace("https:", "http:")
-							: variant === "path"
-								? `${value}/unrelated`
-								: `https://user@${url.host}`;
-	}
-	const { isStagingEnvironment } = await import("../runtimeConfig");
-	expect(() => isStagingEnvironment()).toThrow("Staging isolation");
-});
+test.each(["uppercase", "default-port", "dns-dot", "http", "path", "credentials"])(
+	"noncanonical staging URLs cannot fall back to production: %s",
+	async (variant) => {
+		for (const key of Object.keys(publicEnv)) {
+			const value = publicEnv[key];
+			if (!value) throw new Error("Expected staging fixture URL");
+			const url = new URL(value);
+			publicEnv[key] =
+				variant === "uppercase"
+					? value.toUpperCase()
+					: variant === "default-port"
+						? `${value}:443`
+						: variant === "dns-dot"
+							? `${value}.`
+							: variant === "http"
+								? value.replace("https:", "http:")
+								: variant === "path"
+									? `${value}/unrelated`
+									: `https://user@${url.host}`;
+		}
+		const { isStagingEnvironment } = await import("../runtimeConfig");
+		expect(() => isStagingEnvironment()).toThrow("Staging isolation");
+	},
+);
 
 test("dedicated supplier connections reject live endpoints before fetch and retain sandbox access", async () => {
 	const connection: LumaPrintsConnection = {

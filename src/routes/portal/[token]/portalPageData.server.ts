@@ -8,10 +8,7 @@ import type {
 } from "./portalPageData";
 
 type PortalDocument =
-	| PortalQuoteDocument
-	| PortalInvoiceDocument
-	| PortalContractDocument
-	| Doc<"galleries">;
+	PortalQuoteDocument | PortalInvoiceDocument | PortalContractDocument | Doc<"galleries">;
 
 type PortalQuerySuccess = {
 	token: {

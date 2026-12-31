@@ -330,15 +330,18 @@ describe("checkout bridge", () => {
 			makeBody({ siteUrl: "other-client.com", successUrl: "https://attacker.example" }),
 			"Tenant siteUrl mismatch",
 		],
-	] as const)("preserves unavailable-protocol validation order: %s", async (_label, bodyText, message) => {
-		const { stripe, create } = makeStripe();
-		await expect(
-			createTenantPrintCheckoutSession(
-				handleOptions(bodyText, stripe, makeReservation(), { snapshotMode: undefined }),
-			),
-		).rejects.toMatchObject(new CheckoutBridgeError(400, message));
-		expect(create).not.toHaveBeenCalled();
-	});
+	] as const)(
+		"preserves unavailable-protocol validation order: %s",
+		async (_label, bodyText, message) => {
+			const { stripe, create } = makeStripe();
+			await expect(
+				createTenantPrintCheckoutSession(
+					handleOptions(bodyText, stripe, makeReservation(), { snapshotMode: undefined }),
+				),
+			).rejects.toMatchObject(new CheckoutBridgeError(400, message));
+			expect(create).not.toHaveBeenCalled();
+		},
+	);
 
 	it("rejects a missing signature", async () => {
 		const { stripe } = makeStripe();
@@ -409,30 +412,28 @@ describe("checkout bridge", () => {
 		).rejects.toMatchObject(new CheckoutBridgeError(400, "Tenant siteUrl mismatch"));
 	});
 
-	it.each([
-		"type",
-		"siteUrl",
-		"invoiceId",
-		"checkoutSnapshotVersion",
-	])("rejects caller-controlled reserved metadata key %s before Stripe", async (key) => {
-		const bodyText = makeBody({ metadata: { [key]: "platform_subscription" } });
-		const { stripe, create } = makeStripe();
+	it.each(["type", "siteUrl", "invoiceId", "checkoutSnapshotVersion"])(
+		"rejects caller-controlled reserved metadata key %s before Stripe",
+		async (key) => {
+			const bodyText = makeBody({ metadata: { [key]: "platform_subscription" } });
+			const { stripe, create } = makeStripe();
 
-		await expect(
-			createTenantPrintCheckoutSession({
-				bodyText,
-				headers: makeHeaders(bodyText),
-				stripe,
-				tenant: { siteUrl: "zippymiggy.com" },
-				secrets: [SECRET],
-				allowedRedirectOrigins: ["https://zippymiggy.com"],
-				now: NOW,
-			}),
-		).rejects.toMatchObject(
-			new CheckoutBridgeError(400, "Reserved checkout metadata is not allowed"),
-		);
-		expect(create).not.toHaveBeenCalled();
-	});
+			await expect(
+				createTenantPrintCheckoutSession({
+					bodyText,
+					headers: makeHeaders(bodyText),
+					stripe,
+					tenant: { siteUrl: "zippymiggy.com" },
+					secrets: [SECRET],
+					allowedRedirectOrigins: ["https://zippymiggy.com"],
+					now: NOW,
+				}),
+			).rejects.toMatchObject(
+				new CheckoutBridgeError(400, "Reserved checkout metadata is not allowed"),
+			);
+			expect(create).not.toHaveBeenCalled();
+		},
+	);
 
 	it("accepts either bounded tenant secret during rotation", async () => {
 		const bodyText = makeHandleBody();
@@ -637,16 +638,19 @@ describe("checkout bridge", () => {
 			"Missing metadata",
 		],
 		["amount ceiling", { amountCents: 100_000_000 }, 400, "Invalid checkout request"],
-	] as const)("preserves active validation order: %s", async (_label, overrides, status, message) => {
-		const bodyText = makeHandleBody(overrides);
-		const reservationClient = makeReservation();
-		const { stripe, create } = makeStripe();
-		await expect(
-			createTenantPrintCheckoutSession(handleOptions(bodyText, stripe, reservationClient)),
-		).rejects.toMatchObject(new CheckoutBridgeError(status, message));
-		expect(reservationClient.reserve).not.toHaveBeenCalled();
-		expect(create).not.toHaveBeenCalled();
-	});
+	] as const)(
+		"preserves active validation order: %s",
+		async (_label, overrides, status, message) => {
+			const bodyText = makeHandleBody(overrides);
+			const reservationClient = makeReservation();
+			const { stripe, create } = makeStripe();
+			await expect(
+				createTenantPrintCheckoutSession(handleOptions(bodyText, stripe, reservationClient)),
+			).rejects.toMatchObject(new CheckoutBridgeError(status, message));
+			expect(reservationClient.reserve).not.toHaveBeenCalled();
+			expect(create).not.toHaveBeenCalled();
+		},
+	);
 
 	it.each([
 		[

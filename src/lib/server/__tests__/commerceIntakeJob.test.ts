@@ -113,23 +113,23 @@ test("processing failure schedules retry without leaking provider error text", a
 	expect(JSON.stringify(mocks.mutation.mock.calls)).not.toContain("buyer@example.invalid");
 });
 
-test.each([
-	"digest",
-	"mode",
-])("invalid retained %s blocks before Stripe or email construction", async (kind) => {
-	if (kind === "digest")
-		mocks.query.mockResolvedValue({ eventJson: rawEnvelope(), digest: "wrong", livemode: false });
-	else mocks.env.STRIPE_SECRET_KEY = "sk_live_fixture";
-	const { runCommerceIntakeStep } = await import("../commerceIntakeJob");
-	await runCommerceIntakeStep(inboxId, leaseToken);
-	expect(mocks.mutation.mock.calls[0][1].result).toEqual({
-		kind: "blocked",
-		code: kind === "digest" ? "payload_invalid" : "scope_conflict",
-	});
-	expect(mocks.stripe).not.toHaveBeenCalled();
-	expect(mocks.resend).not.toHaveBeenCalled();
-	expect(mocks.process).not.toHaveBeenCalled();
-});
+test.each(["digest", "mode"])(
+	"invalid retained %s blocks before Stripe or email construction",
+	async (kind) => {
+		if (kind === "digest")
+			mocks.query.mockResolvedValue({ eventJson: rawEnvelope(), digest: "wrong", livemode: false });
+		else mocks.env.STRIPE_SECRET_KEY = "sk_live_fixture";
+		const { runCommerceIntakeStep } = await import("../commerceIntakeJob");
+		await runCommerceIntakeStep(inboxId, leaseToken);
+		expect(mocks.mutation.mock.calls[0][1].result).toEqual({
+			kind: "blocked",
+			code: kind === "digest" ? "payload_invalid" : "scope_conflict",
+		});
+		expect(mocks.stripe).not.toHaveBeenCalled();
+		expect(mocks.resend).not.toHaveBeenCalled();
+		expect(mocks.process).not.toHaveBeenCalled();
+	},
+);
 
 test("an unavailable lease cannot begin provider work or advance another claim", async () => {
 	mocks.query.mockRejectedValue(new Error("Lease expired"));

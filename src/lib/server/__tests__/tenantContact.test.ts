@@ -94,14 +94,11 @@ it("rejects broad/reused credentials and missing notification configuration", ()
 	delete parsed["queenworm.angelsrest.online"].notification;
 	expect(() => inquiryTenants(JSON.stringify(parsed), "hub-only-secret")).toThrow();
 });
-it.each([
-	undefined,
-	"",
-	" re_synthetic_sender",
-	"re_synthetic sender",
-	"re_short",
-])("rejects an unavailable or malformed tenant sending key: %s", (apiKey) => {
-	const parsed = JSON.parse(registry);
-	parsed["queenworm.angelsrest.online"].notification.apiKey = apiKey;
-	expect(() => inquiryTenants(JSON.stringify(parsed), "hub-only-secret")).toThrow();
-});
+it.each([undefined, "", " re_synthetic_sender", "re_synthetic sender", "re_short"])(
+	"rejects an unavailable or malformed tenant sending key: %s",
+	(apiKey) => {
+		const parsed = JSON.parse(registry);
+		parsed["queenworm.angelsrest.online"].notification.apiKey = apiKey;
+		expect(() => inquiryTenants(JSON.stringify(parsed), "hub-only-secret")).toThrow();
+	},
+);

@@ -272,14 +272,17 @@ describe("current checkout producer to confirmation", () => {
 			"unsupported snapshot",
 			{ checkoutSnapshot: { ...snapshot(), catalogProvider: "retired" }, refunded: false },
 		],
-	])("offers neutral refresh/help for %s without guessing physical fulfillment", async (_name, order) => {
-		boundary.order.mockResolvedValue(order);
-		const { html } = await confirmation();
-		expect(downloadUrls(html)).toEqual([]);
-		expect(html).not.toContain("Made-to-order prints");
-		expect(html).toContain("refresh order details");
-		expect(html).toContain('href="/orders"');
-	});
+	])(
+		"offers neutral refresh/help for %s without guessing physical fulfillment",
+		async (_name, order) => {
+			boundary.order.mockResolvedValue(order);
+			const { html } = await confirmation();
+			expect(downloadUrls(html)).toEqual([]);
+			expect(html).not.toContain("Made-to-order prints");
+			expect(html).toContain("refresh order details");
+			expect(html).toContain('href="/orders"');
+		},
+	);
 
 	it("preserves order details and recovery controls when authority is temporarily unavailable", async () => {
 		boundary.order.mockRejectedValue(new Error("Synthetic backend unavailable"));

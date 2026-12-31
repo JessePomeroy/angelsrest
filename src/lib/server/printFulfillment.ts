@@ -44,9 +44,7 @@ export class AutomatedFulfillmentRefundRetryableError extends Error {}
 export class AutomatedRefundNotificationRetryableError extends Error {}
 
 export type PrintReconciliationEscalationReason =
-	| LumaPrintsReconciliationRetryReason
-	| "client_exception"
-	| "result_not_observed";
+	LumaPrintsReconciliationRetryReason | "client_exception" | "result_not_observed";
 
 export type PrintProviderFactory = (
 	connection: LumaPrintsConnection | undefined,

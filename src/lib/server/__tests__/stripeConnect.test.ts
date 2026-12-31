@@ -119,11 +119,14 @@ describe("Stripe Connect tenant helpers", () => {
 			stripeConnectedAccountId: "acct_bad",
 		},
 		{ siteUrl: "angelsrest.online", stripeConnectedAccountId: "acct_1234567890TenantA" },
-	])("never substitutes the platform account for an invalid client payment ($siteUrl)", (tenant) => {
-		expect(() =>
-			buildTenantCheckoutOptions({ tenant, kind: "service", subtotalCents: 1000 }),
-		).toThrow("Payments are temporarily unavailable.");
-	});
+	])(
+		"never substitutes the platform account for an invalid client payment ($siteUrl)",
+		(tenant) => {
+			expect(() =>
+				buildTenantCheckoutOptions({ tenant, kind: "service", subtotalCents: 1000 }),
+			).toThrow("Payments are temporarily unavailable.");
+		},
+	);
 
 	it("requests application-fee refunds only for connected-account refunds", () => {
 		expect(

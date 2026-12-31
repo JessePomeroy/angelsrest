@@ -199,30 +199,25 @@ describe("client-owned LumaPrints provider", () => {
 		expect(fetch).not.toHaveBeenCalled();
 	});
 
-	it.each([
-		undefined,
-		"",
-		"{",
-		"null",
-		"[]",
-		'{"version":2,"connections":[]}',
-		" ".repeat(65537),
-	])("rejects missing/malformed/bounded registry without exposing it", (raw) => {
-		privateEnv.LUMAPRINTS_CONNECTIONS = raw;
-		let failure: unknown;
-		try {
-			createLumaPrintsClient(alice);
-		} catch (error) {
-			failure = error;
-		}
-		expect(failure).toMatchObject({
-			message: "LumaPrints connection configuration is unavailable",
-			details: { kind: "configuration" },
-		});
-		expect(classifyLumaPrintsFailure(failure)).toBe("transient");
-		expect(JSON.stringify(failure)).not.toContain("synthetic");
-		expect(fetch).not.toHaveBeenCalled();
-	});
+	it.each([undefined, "", "{", "null", "[]", '{"version":2,"connections":[]}', " ".repeat(65537)])(
+		"rejects missing/malformed/bounded registry without exposing it",
+		(raw) => {
+			privateEnv.LUMAPRINTS_CONNECTIONS = raw;
+			let failure: unknown;
+			try {
+				createLumaPrintsClient(alice);
+			} catch (error) {
+				failure = error;
+			}
+			expect(failure).toMatchObject({
+				message: "LumaPrints connection configuration is unavailable",
+				details: { kind: "configuration" },
+			});
+			expect(classifyLumaPrintsFailure(failure)).toBe("transient");
+			expect(JSON.stringify(failure)).not.toContain("synthetic");
+			expect(fetch).not.toHaveBeenCalled();
+		},
+	);
 
 	it.each([
 		() => [],
@@ -243,18 +238,14 @@ describe("client-owned LumaPrints provider", () => {
 		expect(fetch).not.toHaveBeenCalled();
 	});
 
-	it.each([
-		undefined,
-		"",
-		"key:secret",
-		"\nsecret",
-		"x".repeat(513),
-		"🔑",
-	])("rejects invalid selected Basic credentials", (key) => {
-		privateEnv.LUMAPRINTS_CONNECTION_ALICE_API_KEY = key;
-		expect(() => createLumaPrintsClient(alice)).toThrow(LumaPrintsError);
-		expect(fetch).not.toHaveBeenCalled();
-	});
+	it.each([undefined, "", "key:secret", "\nsecret", "x".repeat(513), "🔑"])(
+		"rejects invalid selected Basic credentials",
+		(key) => {
+			privateEnv.LUMAPRINTS_CONNECTION_ALICE_API_KEY = key;
+			expect(() => createLumaPrintsClient(alice)).toThrow(LumaPrintsError);
+			expect(fetch).not.toHaveBeenCalled();
+		},
+	);
 
 	it("rejects credentials copied between clients but tolerates another client's missing secret", () => {
 		privateEnv.LUMAPRINTS_CONNECTION_BOB_API_KEY = privateEnv.LUMAPRINTS_CONNECTION_ALICE_API_KEY;

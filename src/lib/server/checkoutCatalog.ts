@@ -1,11 +1,5 @@
 type ProductKind =
-	| "print"
-	| "print_set"
-	| "zine"
-	| "postcard"
-	| "tapestry"
-	| "digital_download"
-	| "merchandise";
+	"print" | "print_set" | "zine" | "postcard" | "tapestry" | "digital_download" | "merchandise";
 
 export interface CheckoutSelection {
 	readonly productId?: unknown;

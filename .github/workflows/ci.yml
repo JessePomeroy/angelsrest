@@ -187,7 +187,7 @@ jobs:
     # the workspace stays owned by the same user. Bump the tag and digest with
     # @playwright/test.
     container: &playwright
-      image: mcr.microsoft.com/playwright:v1.59.1-noble@sha256:b0ab6f3cb99aa7803adbc14d9027ec1785fc6e433b97e134e0f8fe61683b6b53
+      image: mcr.microsoft.com/playwright:v1.66.1-noble@sha256:6e51ecafc37cbc4a35e851b5610767561f89e7f0de7d2e91032b74a24f854199
       options: --user 1001 --shm-size=1g --init
     outputs:
       build: ${{ steps.build.outcome }}
@@ -219,7 +219,7 @@ jobs:
         name: Match Playwright to the container browsers
         run: |
           v=$(node -p "require('@playwright/test/package.json').version")
-          [ "$v" = 1.59.1 ] || { echo "::error::@playwright/test is $v; bump the CI container tag and digest to match"; exit 1; }
+          [ "$v" = 1.66.1 ] || { echo "::error::@playwright/test is $v; bump the CI container tag and digest to match"; exit 1; }
           node -e "const p=require('@playwright/test'),fs=require('fs');for(const b of ['chromium','firefox','webkit'])if(!fs.existsSync(p[b].executablePath()))throw new Error(b+' is missing from the CI image')"
 
       - name: Handbook capture

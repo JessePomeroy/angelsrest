@@ -342,45 +342,45 @@ describe("guided refunds across the real host and Convex boundary", () => {
 		expect(await s.row()).toMatchObject({ state: "complete", feeAmountCents: 0 });
 		expect(s.feePost).not.toHaveBeenCalled();
 	});
-	test.each([
-		"loseCustomerResponse",
-		"loseFeeResponse",
-	] as const)("recovers %s using private persisted proof, without duplicate money movement", async (key) => {
-		const s = await setup();
-		s.state[key] = true;
-		await expect(s.run()).rejects.toThrow();
-		await s.run();
-		expect(await s.row()).toMatchObject({ state: "complete" });
-		expect(s.customerPost).toHaveBeenCalledOnce();
-		expect(s.feePost).toHaveBeenCalledOnce();
-	});
-	test.each([
-		"customer",
-		"fee",
-	] as const)("recovers a lost %s database acknowledgement", async (stage) => {
-		const s = await setup();
-		let lose = true;
-		s.mutation.mockImplementation(async (...args: Parameters<ConvexHttpClient["mutation"]>) => {
-			const result = await s.t.mutation(
-				makeFunctionReference<"mutation">(getFunctionName(args[0])),
-				args[1],
-			);
-			if (
-				lose &&
-				getFunctionName(args[0]) === "orders:recordClientPrintRefund" &&
-				args[1]?.result?.stage === stage
-			) {
-				lose = false;
-				throw new Error("Lost database reply");
-			}
-			return result;
-		});
-		await expect(s.run()).rejects.toThrow();
-		await s.run();
-		expect(await s.row()).toMatchObject({ state: "complete" });
-		expect(s.customerPost).toHaveBeenCalledOnce();
-		expect(s.feePost).toHaveBeenCalledOnce();
-	});
+	test.each(["loseCustomerResponse", "loseFeeResponse"] as const)(
+		"recovers %s using private persisted proof, without duplicate money movement",
+		async (key) => {
+			const s = await setup();
+			s.state[key] = true;
+			await expect(s.run()).rejects.toThrow();
+			await s.run();
+			expect(await s.row()).toMatchObject({ state: "complete" });
+			expect(s.customerPost).toHaveBeenCalledOnce();
+			expect(s.feePost).toHaveBeenCalledOnce();
+		},
+	);
+	test.each(["customer", "fee"] as const)(
+		"recovers a lost %s database acknowledgement",
+		async (stage) => {
+			const s = await setup();
+			let lose = true;
+			s.mutation.mockImplementation(async (...args: Parameters<ConvexHttpClient["mutation"]>) => {
+				const result = await s.t.mutation(
+					makeFunctionReference<"mutation">(getFunctionName(args[0])),
+					args[1],
+				);
+				if (
+					lose &&
+					getFunctionName(args[0]) === "orders:recordClientPrintRefund" &&
+					args[1]?.result?.stage === stage
+				) {
+					lose = false;
+					throw new Error("Lost database reply");
+				}
+				return result;
+			});
+			await expect(s.run()).rejects.toThrow();
+			await s.run();
+			expect(await s.row()).toMatchObject({ state: "complete" });
+			expect(s.customerPost).toHaveBeenCalledOnce();
+			expect(s.feePost).toHaveBeenCalledOnce();
+		},
+	);
 	test("a fee-only retry never posts another customer refund", async () => {
 		const s = await setup();
 		s.state.rejectFee = true;
@@ -391,57 +391,55 @@ describe("guided refunds across the real host and Convex boundary", () => {
 		expect(s.customerPost).toHaveBeenCalledOnce();
 		expect(s.fees).toHaveLength(1);
 	});
-	test.each([
-		"pending",
-		"requires_action",
-		"failed",
-		"canceled",
-	])("does not return a fee while customer status is %s", async (status) => {
-		const s = await setup();
-		s.state.customerStatus = status;
-		await s.run();
-		expect(s.feePost).not.toHaveBeenCalled();
-		expect((await s.row())?.customerStatus).toBe(status);
-		if (status === "pending" || status === "requires_action") {
-			s.customers[0].status = "succeeded";
+	test.each(["pending", "requires_action", "failed", "canceled"])(
+		"does not return a fee while customer status is %s",
+		async (status) => {
+			const s = await setup();
+			s.state.customerStatus = status;
 			await s.run();
-			expect(s.customerPost).toHaveBeenCalledOnce();
-			expect(s.feePost).toHaveBeenCalledOnce();
-		}
-	});
-	test.each([
-		"customer",
-		"fee",
-	])("blocks unknown Dashboard %s refunds before posting", async (kind) => {
-		const s = await setup();
-		if (kind === "customer")
-			s.customers.push(
-				response<Stripe.Refund>({
-					object: "refund",
-					id: "re_unknown0000000000",
-					charge: CHARGE,
-					payment_intent: PI,
-					currency: "usd",
-					amount: 10,
-					status: "failed",
-					metadata: {},
-				}),
-			);
-		else
-			s.fees.push(
-				response<Stripe.FeeRefund>({
-					object: "fee_refund",
-					id: "fr_unknown0000000000",
-					fee: FEE,
-					currency: "usd",
-					amount: 10,
-					metadata: {},
-				}),
-			);
-		await expect(s.run()).rejects.toMatchObject({ issue: "manual_review" });
-		expect(s.customerPost).not.toHaveBeenCalled();
-		expect(s.feePost).not.toHaveBeenCalled();
-	});
+			expect(s.feePost).not.toHaveBeenCalled();
+			expect((await s.row())?.customerStatus).toBe(status);
+			if (status === "pending" || status === "requires_action") {
+				s.customers[0].status = "succeeded";
+				await s.run();
+				expect(s.customerPost).toHaveBeenCalledOnce();
+				expect(s.feePost).toHaveBeenCalledOnce();
+			}
+		},
+	);
+	test.each(["customer", "fee"])(
+		"blocks unknown Dashboard %s refunds before posting",
+		async (kind) => {
+			const s = await setup();
+			if (kind === "customer")
+				s.customers.push(
+					response<Stripe.Refund>({
+						object: "refund",
+						id: "re_unknown0000000000",
+						charge: CHARGE,
+						payment_intent: PI,
+						currency: "usd",
+						amount: 10,
+						status: "failed",
+						metadata: {},
+					}),
+				);
+			else
+				s.fees.push(
+					response<Stripe.FeeRefund>({
+						object: "fee_refund",
+						id: "fr_unknown0000000000",
+						fee: FEE,
+						currency: "usd",
+						amount: 10,
+						metadata: {},
+					}),
+				);
+			await expect(s.run()).rejects.toMatchObject({ issue: "manual_review" });
+			expect(s.customerPost).not.toHaveBeenCalled();
+			expect(s.feePost).not.toHaveBeenCalled();
+		},
+	);
 	test.each(["customer", "fee"])("requires complete bounded %s history", async (kind) => {
 		const s = await setup();
 		if (kind === "customer") s.customerList.mockResolvedValue(list([], true));
@@ -565,35 +563,35 @@ describe("guided refunds across the real host and Convex boundary", () => {
 		await s.t.finishAllScheduledFunctions(vi.runAllTimers);
 	});
 
-	test.each([
-		"true",
-		"false",
-	])("supplier failure after a guided partial refund remains reviewable with flag=%s", async (flag) => {
-		const s = await setup();
-		await s.run();
-		env.CLIENT_PRINT_REFUNDS_ENABLED = flag;
-		const { handlePermanentFulfillmentFailure } = await import("../printFulfillment");
-		const resend = new Resend("re_offline_fixture");
-		const mail = vi.spyOn(resend.emails, "send").mockRejectedValue(new Error("Unexpected email"));
-		expect(
-			await handlePermanentFulfillmentFailure(
-				{ stripe: s.stripe, convex: s.convex, resend },
-				{
-					orderId: s.orderId,
-					orderNumber: "ORD-001",
-					error: new Error("Supplier rejected"),
-					session: { id: SESSION, payment_intent: PI, amount_total: 14000 },
-					customerEmail: "buyer@example.invalid",
-				},
-			),
-		).toEqual({ kind: "guided_refund_review_required" });
-		expect(await s.t.run((ctx) => ctx.db.get(s.orderId))).toMatchObject({
-			status: "fulfillment_error",
-		});
-		expect(s.customerPost).toHaveBeenCalledOnce();
-		expect(s.feePost).toHaveBeenCalledOnce();
-		expect(mail).not.toHaveBeenCalled();
-	});
+	test.each(["true", "false"])(
+		"supplier failure after a guided partial refund remains reviewable with flag=%s",
+		async (flag) => {
+			const s = await setup();
+			await s.run();
+			env.CLIENT_PRINT_REFUNDS_ENABLED = flag;
+			const { handlePermanentFulfillmentFailure } = await import("../printFulfillment");
+			const resend = new Resend("re_offline_fixture");
+			const mail = vi.spyOn(resend.emails, "send").mockRejectedValue(new Error("Unexpected email"));
+			expect(
+				await handlePermanentFulfillmentFailure(
+					{ stripe: s.stripe, convex: s.convex, resend },
+					{
+						orderId: s.orderId,
+						orderNumber: "ORD-001",
+						error: new Error("Supplier rejected"),
+						session: { id: SESSION, payment_intent: PI, amount_total: 14000 },
+						customerEmail: "buyer@example.invalid",
+					},
+				),
+			).toEqual({ kind: "guided_refund_review_required" });
+			expect(await s.t.run((ctx) => ctx.db.get(s.orderId))).toMatchObject({
+				status: "fulfillment_error",
+			});
+			expect(s.customerPost).toHaveBeenCalledOnce();
+			expect(s.feePost).toHaveBeenCalledOnce();
+			expect(mail).not.toHaveBeenCalled();
+		},
+	);
 
 	test("flag-off stops before backend or provider calls", async () => {
 		const s = await setup();

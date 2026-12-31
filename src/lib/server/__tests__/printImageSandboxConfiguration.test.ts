@@ -30,25 +30,21 @@ test("sandbox uses only dedicated credentials and a fixed sandbox origin", () =>
 	});
 });
 
-test.each([
-	"API_KEY",
-	"API_SECRET",
-	"STORE_ID",
-])("missing sandbox %s never falls back to production", (suffix) => {
-	delete env[`LUMAPRINTS_SANDBOX_${suffix}`];
-	expect(() => sandboxDiagnosticConfiguration()).toThrow("Sandbox diagnostic is not configured");
-});
+test.each(["API_KEY", "API_SECRET", "STORE_ID"])(
+	"missing sandbox %s never falls back to production",
+	(suffix) => {
+		delete env[`LUMAPRINTS_SANDBOX_${suffix}`];
+		expect(() => sandboxDiagnosticConfiguration()).toThrow("Sandbox diagnostic is not configured");
+	},
+);
 
-test.each([
-	"0",
-	"-1",
-	"1.5",
-	"9007199254740993",
-	"84630extra",
-])("invalid sandbox store fails closed: %s", (store) => {
-	env.LUMAPRINTS_SANDBOX_STORE_ID = store;
-	expect(() => sandboxDiagnosticConfiguration()).toThrow();
-});
+test.each(["0", "-1", "1.5", "9007199254740993", "84630extra"])(
+	"invalid sandbox store fails closed: %s",
+	(store) => {
+		env.LUMAPRINTS_SANDBOX_STORE_ID = store;
+		expect(() => sandboxDiagnosticConfiguration()).toThrow();
+	},
+);
 
 test.each(["API_KEY", "API_SECRET"])("reusing production %s fails closed", (suffix) => {
 	env[`LUMAPRINTS_SANDBOX_${suffix}`] = env[`LUMAPRINTS_${suffix}`];

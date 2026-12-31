@@ -611,48 +611,48 @@ describe("admin layout Convex auth protocol and lifecycle", () => {
 		expect(input.value).toBe("half-typed");
 	});
 
-	it.each([
-		"at the renewal",
-		"after a failed renewal",
-	])("closes the page at once when the session has ended, told %s", async (moment) => {
-		const { input } = await openPageWithText();
-		if (moment === "after a failed renewal") {
-			authHarness.token.mockResolvedValueOnce(failWith(500));
-		}
-		authHarness.token.mockResolvedValue(failWith(401));
-		await untilRenewal();
-		if (moment === "after a failed renewal") await vi.advanceTimersByTimeAsync(500);
-		await tick();
-		expect(input.isConnected).toBe(false);
-		expect(document.body.textContent).toContain("your session expired.");
+	it.each(["at the renewal", "after a failed renewal"])(
+		"closes the page at once when the session has ended, told %s",
+		async (moment) => {
+			const { input } = await openPageWithText();
+			if (moment === "after a failed renewal") {
+				authHarness.token.mockResolvedValueOnce(failWith(500));
+			}
+			authHarness.token.mockResolvedValue(failWith(401));
+			await untilRenewal();
+			if (moment === "after a failed renewal") await vi.advanceTimersByTimeAsync(500);
+			await tick();
+			expect(input.isConnected).toBe(false);
+			expect(document.body.textContent).toContain("your session expired.");
 
-		const asked = authHarness.token.mock.calls.length;
-		await vi.advanceTimersByTimeAsync(3_600_000);
-		expect(authHarness.token).toHaveBeenCalledTimes(asked);
-	});
+			const asked = authHarness.token.mock.calls.length;
+			await vi.advanceTimersByTimeAsync(3_600_000);
+			expect(authHarness.token).toHaveBeenCalledTimes(asked);
+		},
+	);
 
-	it.each([
-		"loses access",
-		"leaves the admin",
-	])("stops asking for a token when the admin %s", async (reason) => {
-		const { harness } = await openPageWithText();
-		authHarness.token.mockResolvedValue(failWith(500));
-		await untilRenewal();
-		await vi.advanceTimersByTimeAsync(5000);
-		const asked = authHarness.token.mock.calls.length;
-		expect(asked).toBeGreaterThan(2);
+	it.each(["loses access", "leaves the admin"])(
+		"stops asking for a token when the admin %s",
+		async (reason) => {
+			const { harness } = await openPageWithText();
+			authHarness.token.mockResolvedValue(failWith(500));
+			await untilRenewal();
+			await vi.advanceTimersByTimeAsync(5000);
+			const asked = authHarness.token.mock.calls.length;
+			expect(asked).toBeGreaterThan(2);
 
-		if (reason === "loses access") {
-			harness.setServerSession({ status: "unauthorized", email: adminSession.email });
-		} else {
-			component = null;
-			await unmount(harness);
-		}
-		await tick();
-		window.dispatchEvent(new Event("online"));
-		await vi.advanceTimersByTimeAsync(3_600_000);
-		expect(authHarness.token).toHaveBeenCalledTimes(asked);
-	});
+			if (reason === "loses access") {
+				harness.setServerSession({ status: "unauthorized", email: adminSession.email });
+			} else {
+				component = null;
+				await unmount(harness);
+			}
+			await tick();
+			window.dispatchEvent(new Event("online"));
+			await vi.advanceTimersByTimeAsync(3_600_000);
+			expect(authHarness.token).toHaveBeenCalledTimes(asked);
+		},
+	);
 
 	it("offers an explicit recovery when the authenticated session cannot mint a token", async () => {
 		authHarness.token.mockResolvedValue({ data: null });

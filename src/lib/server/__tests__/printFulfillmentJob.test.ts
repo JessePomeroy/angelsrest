@@ -82,10 +82,13 @@ beforeEach(() => {
 it.each([
 	[request(input, "wrong"), 401],
 	[request({ ...input, siteUrl: "other.example" }), 400],
-])("rejects unauthorized or caller-selected order data before touching Convex", async (event, status) => {
-	await expect(POST(event)).rejects.toMatchObject({ status });
-	expect(mocks.query).not.toHaveBeenCalled();
-});
+])(
+	"rejects unauthorized or caller-selected order data before touching Convex",
+	async (event, status) => {
+		await expect(POST(event)).rejects.toMatchObject({ status });
+		expect(mocks.query).not.toHaveBeenCalled();
+	},
+);
 it("bounds the callback by UTF-8 bytes, not decoded characters", async () => {
 	// 300 characters (under 512) but 600 bytes (over 512).
 	const multibyte = "é".repeat(300);
@@ -157,32 +160,39 @@ it.each([
 	],
 	["store_artifact", new RuntimeConfigurationError("private config"), "configuration", "retry"],
 	["checkpoint", new Error("private lease token"), "unexpected", "retry"],
-])("records safe %s failure diagnostics without changing retry behavior", async (operation, cause, errorType, kind) => {
-	mocks.query.mockResolvedValue({ job: { stage: "prepare", cursor: 4 }, order, sources: [source] });
-	if (operation === "checkpoint") mocks.mutation.mockRejectedValueOnce(cause);
-	else if (operation === "store_artifact") mocks.store.mockRejectedValueOnce(cause);
-	else
-		mocks.render.mockImplementationOnce((_item, onStage) => {
-			onStage?.(operation);
-			throw cause;
+])(
+	"records safe %s failure diagnostics without changing retry behavior",
+	async (operation, cause, errorType, kind) => {
+		mocks.query.mockResolvedValue({
+			job: { stage: "prepare", cursor: 4 },
+			order,
+			sources: [source],
 		});
-	await POST(request());
-	const entry = mocks.log.mock.calls[0]?.[0];
-	expect(entry).toMatchObject({
-		event: "print_job.step_failed",
-		meta: { phase: "prepare", operation, sourceIndex: 4, errorType },
-	});
-	expect(entry.error.message).toBe(`Print job ${operation} failed (${errorType})`);
-	expect(JSON.stringify(entry) + entry.error.stack).not.toContain("private");
-	expect(entry.error.cause).toBeUndefined();
-	expect(mocks.mutation).toHaveBeenLastCalledWith(
-		expect.anything(),
-		expect.objectContaining({
-			result: { kind, code: kind === "blocked" ? "preparation_failed" : "step_failed" },
-		}),
-	);
-	expect(mocks.finish).not.toHaveBeenCalled();
-});
+		if (operation === "checkpoint") mocks.mutation.mockRejectedValueOnce(cause);
+		else if (operation === "store_artifact") mocks.store.mockRejectedValueOnce(cause);
+		else
+			mocks.render.mockImplementationOnce((_item, onStage) => {
+				onStage?.(operation);
+				throw cause;
+			});
+		await POST(request());
+		const entry = mocks.log.mock.calls[0]?.[0];
+		expect(entry).toMatchObject({
+			event: "print_job.step_failed",
+			meta: { phase: "prepare", operation, sourceIndex: 4, errorType },
+		});
+		expect(entry.error.message).toBe(`Print job ${operation} failed (${errorType})`);
+		expect(JSON.stringify(entry) + entry.error.stack).not.toContain("private");
+		expect(entry.error.cause).toBeUndefined();
+		expect(mocks.mutation).toHaveBeenLastCalledWith(
+			expect.anything(),
+			expect.objectContaining({
+				result: { kind, code: kind === "blocked" ? "preparation_failed" : "step_failed" },
+			}),
+		);
+		expect(mocks.finish).not.toHaveBeenCalled();
+	},
+);
 it("renews stale capabilities before submission without re-rendering", async () => {
 	mocks.query.mockResolvedValue({
 		job: { stage: "finish" },

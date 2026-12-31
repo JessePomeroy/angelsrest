@@ -41,6 +41,8 @@ test("floating navigation icons keep drifting at rest and suspend when hidden", 
 	await expect(page.locator(".resting-icons")).toHaveCSS("opacity", "0.9");
 	await expect(page.locator(".inner-links")).toHaveCSS("opacity", "0");
 	const handedOver = await iconPositions(page);
+	// Safari's engine can hand back an empty first copy of a canvas a worker draws.
+	await pixels(page, ".resting-icons");
 	const drawn = await pixels(page, ".resting-icons");
 	await expect.poll(() => pixels(page, ".resting-icons")).not.toBe(drawn);
 
@@ -179,6 +181,8 @@ test("the icons survive a trip through the back/forward cache events", async ({ 
 	await page.emulateMedia({ reducedMotion: "no-preference" });
 	await page.goto("/?fixture=liquid-navigation");
 	await expect(nav(page)).toHaveClass(/resting/, { timeout: 30_000 });
+	// Safari's engine can hand back an empty first copy of a canvas a worker draws.
+	await pixels(page, ".resting-icons");
 	const workers = page.workers().length;
 	// The order browsers use. A Playwright page is never really cached or hidden.
 	const cached = (away: boolean) => page.evaluate((value) => {

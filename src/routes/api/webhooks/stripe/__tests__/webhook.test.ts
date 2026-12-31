@@ -93,25 +93,28 @@ describe("Stripe webhook route", () => {
 		["invalid", "true"],
 		["malformed", " open "],
 		["unknown", "paused"],
-	] as const)("verifies but rejects order-producing intake for %s state before downstream effects", async (_label, state) => {
-		mocks.env.ORDER_PRODUCERS_STATE = state;
-		const verifiedEvent = event();
-		mocks.verify.mockResolvedValue({ event: verifiedEvent, role: "your-account" });
-		const { POST } = await import("../+server");
-		const webhookRequest = request();
+	] as const)(
+		"verifies but rejects order-producing intake for %s state before downstream effects",
+		async (_label, state) => {
+			mocks.env.ORDER_PRODUCERS_STATE = state;
+			const verifiedEvent = event();
+			mocks.verify.mockResolvedValue({ event: verifiedEvent, role: "your-account" });
+			const { POST } = await import("../+server");
+			const webhookRequest = request();
 
-		await expect(
-			POST({ request: webhookRequest } as Parameters<typeof POST>[0]),
-		).rejects.toMatchObject({
-			status: 503,
-			body: { message: "Order intake is closed" },
-		});
-		expect(mocks.verify).toHaveBeenCalledOnce();
-		expect(mocks.convex.query).toHaveBeenCalledOnce();
-		expect(mocks.process).not.toHaveBeenCalled();
-		expect(mocks.getResend).not.toHaveBeenCalled();
-		expect(mocks.getLumaPrintsClient).not.toHaveBeenCalled();
-	});
+			await expect(
+				POST({ request: webhookRequest } as Parameters<typeof POST>[0]),
+			).rejects.toMatchObject({
+				status: 503,
+				body: { message: "Order intake is closed" },
+			});
+			expect(mocks.verify).toHaveBeenCalledOnce();
+			expect(mocks.convex.query).toHaveBeenCalledOnce();
+			expect(mocks.process).not.toHaveBeenCalled();
+			expect(mocks.getResend).not.toHaveBeenCalled();
+			expect(mocks.getLumaPrintsClient).not.toHaveBeenCalled();
+		},
+	);
 
 	it("acknowledges an existing-order replay while producers are closed", async () => {
 		mocks.env.ORDER_PRODUCERS_STATE = "closed";
@@ -203,16 +206,19 @@ describe("Stripe webhook route", () => {
 		],
 		["refund update", event({ type: "refund.updated", data: { object: { id: "re_123" } } })],
 		["unsupported event", event({ type: "customer.created", data: { object: {} } })],
-	] as const)("keeps safe non-order %s intake active while producers are closed", async (_label, safeEvent) => {
-		mocks.env.ORDER_PRODUCERS_STATE = undefined;
-		mocks.verify.mockResolvedValue({ event: safeEvent, role: "your-account" });
-		const { POST } = await import("../+server");
+	] as const)(
+		"keeps safe non-order %s intake active while producers are closed",
+		async (_label, safeEvent) => {
+			mocks.env.ORDER_PRODUCERS_STATE = undefined;
+			mocks.verify.mockResolvedValue({ event: safeEvent, role: "your-account" });
+			const { POST } = await import("../+server");
 
-		const response = await POST({ request: request() } as Parameters<typeof POST>[0]);
+			const response = await POST({ request: request() } as Parameters<typeof POST>[0]);
 
-		expect(response.status).toBe(200);
-		expect(mocks.process).toHaveBeenCalledWith(safeEvent, expect.anything(), "your-account");
-	});
+			expect(response.status).toBe(200);
+			expect(mocks.process).toHaveBeenCalledWith(safeEvent, expect.anything(), "your-account");
+		},
+	);
 
 	it("delegates a connected-account event only for the connected role", async () => {
 		const connectedEvent = event({ account: "acct_connected" });
@@ -338,25 +344,27 @@ describe("Stripe webhook route", () => {
 		expect(mocks.getLumaPrintsClient).not.toHaveBeenCalled();
 	});
 
-	it.each([
-		"signature",
-		"destination",
-	])("rejects lifecycle %s failures before status writes", async (failure) => {
-		if (failure === "signature") mocks.verify.mockRejectedValue(new Error("invalid signature"));
-		else
-			mocks.verify.mockResolvedValue({
-				role: "your-account",
-				event: event({
-					type: "account.application.deauthorized",
-					account: "acct_client12345678901",
-				}),
-			});
-		const { POST } = await import("../+server");
-		await expect(POST({ request: request() } as Parameters<typeof POST>[0])).rejects.toBeDefined();
-		expect(mocks.convex.query).not.toHaveBeenCalled();
-		expect(mocks.convex.mutation).not.toHaveBeenCalled();
-		expect(mocks.process).not.toHaveBeenCalled();
-	});
+	it.each(["signature", "destination"])(
+		"rejects lifecycle %s failures before status writes",
+		async (failure) => {
+			if (failure === "signature") mocks.verify.mockRejectedValue(new Error("invalid signature"));
+			else
+				mocks.verify.mockResolvedValue({
+					role: "your-account",
+					event: event({
+						type: "account.application.deauthorized",
+						account: "acct_client12345678901",
+					}),
+				});
+			const { POST } = await import("../+server");
+			await expect(
+				POST({ request: request() } as Parameters<typeof POST>[0]),
+			).rejects.toBeDefined();
+			expect(mocks.convex.query).not.toHaveBeenCalled();
+			expect(mocks.convex.mutation).not.toHaveBeenCalled();
+			expect(mocks.process).not.toHaveBeenCalled();
+		},
+	);
 
 	it("measures verification and awaited intake before acknowledgement without retaining event data", async () => {
 		vi.useFakeTimers({ toFake: ["performance"] });
@@ -421,40 +429,39 @@ describe("Stripe webhook route", () => {
 		expect((await POST({ request: request() } as Parameters<typeof POST>[0])).status).toBe(200);
 	});
 
-	it.each([
-		"account.updated",
-		"capability.updated",
-		"account.application.deauthorized",
-	] as const)("classifies %s with the real account lifecycle handler", async (type) => {
-		const account = "acct_client12345678901";
-		mocks.verify.mockResolvedValue({
-			role: "connected-accounts",
-			event: event({
-				type,
-				account,
-				livemode: false,
-				data: {
-					object: {
-						id: type === "account.updated" ? account : "capability_or_application",
-						account,
+	it.each(["account.updated", "capability.updated", "account.application.deauthorized"] as const)(
+		"classifies %s with the real account lifecycle handler",
+		async (type) => {
+			const account = "acct_client12345678901";
+			mocks.verify.mockResolvedValue({
+				role: "connected-accounts",
+				event: event({
+					type,
+					account,
+					livemode: false,
+					data: {
+						object: {
+							id: type === "account.updated" ? account : "capability_or_application",
+							account,
+						},
 					},
-				},
-			}),
-		});
-		const { POST } = await import("../+server");
-		expect((await POST({ request: request() } as Parameters<typeof POST>[0])).status).toBe(200);
-		expect(mocks.process).not.toHaveBeenCalled();
-		expect(mocks.getResend).not.toHaveBeenCalled();
-		expect(mocks.logStructured).toHaveBeenLastCalledWith(
-			expect.objectContaining({
-				meta: expect.objectContaining({
-					phase: "lifecycle",
-					category: "account_lifecycle",
-					status: 200,
 				}),
-			}),
-		);
-	});
+			});
+			const { POST } = await import("../+server");
+			expect((await POST({ request: request() } as Parameters<typeof POST>[0])).status).toBe(200);
+			expect(mocks.process).not.toHaveBeenCalled();
+			expect(mocks.getResend).not.toHaveBeenCalled();
+			expect(mocks.logStructured).toHaveBeenLastCalledWith(
+				expect.objectContaining({
+					meta: expect.objectContaining({
+						phase: "lifecycle",
+						category: "account_lifecycle",
+						status: 200,
+					}),
+				}),
+			);
+		},
+	);
 });
 
 describe("durable commerce acknowledgement", () => {

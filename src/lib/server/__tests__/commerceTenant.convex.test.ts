@@ -73,31 +73,34 @@ async function setup(siteUrl: string) {
 	return { t, convex };
 }
 
-test.each([
-	"https://www.client.example/",
-	"https://www.renamed.example/",
-])("paid intake retains its admission partition when the current client URL is %s", async (storedSite) => {
-	const { t, convex } = await setup(storedSite);
-	const event = {
-		type: "checkout.session.completed",
-		account: ACCOUNT,
-		data: {
-			object: { id: SESSION, metadata: { commerceTenantId: TENANT, commerceTenantSiteUrl: SITE } },
-		},
-	} as unknown as Stripe.CheckoutSessionCompletedEvent;
-	const resolved = await resolveCommerceTenant(event, convex, SITE, TENANT);
-	expect(resolved.notificationProfile.siteUrl).toBe(storedSite);
-	await expect(
-		t.run((ctx) =>
-			consumeCheckoutSessionAdmission(ctx, {
-				siteUrl: resolved.siteUrl,
-				stripeConnectedAccountId: ACCOUNT,
-				stripeSessionId: SESSION,
-				candidate: { version: 1, handleHash: "b".repeat(64) },
-			}),
-		),
-	).resolves.toMatchObject({ siteUrl: SITE, stripeConnectedAccountId: ACCOUNT });
-});
+test.each(["https://www.client.example/", "https://www.renamed.example/"])(
+	"paid intake retains its admission partition when the current client URL is %s",
+	async (storedSite) => {
+		const { t, convex } = await setup(storedSite);
+		const event = {
+			type: "checkout.session.completed",
+			account: ACCOUNT,
+			data: {
+				object: {
+					id: SESSION,
+					metadata: { commerceTenantId: TENANT, commerceTenantSiteUrl: SITE },
+				},
+			},
+		} as unknown as Stripe.CheckoutSessionCompletedEvent;
+		const resolved = await resolveCommerceTenant(event, convex, SITE, TENANT);
+		expect(resolved.notificationProfile.siteUrl).toBe(storedSite);
+		await expect(
+			t.run((ctx) =>
+				consumeCheckoutSessionAdmission(ctx, {
+					siteUrl: resolved.siteUrl,
+					stripeConnectedAccountId: ACCOUNT,
+					stripeSessionId: SESSION,
+					candidate: { version: 1, handleHash: "b".repeat(64) },
+				}),
+			),
+		).resolves.toMatchObject({ siteUrl: SITE, stripeConnectedAccountId: ACCOUNT });
+	},
+);
 
 test("saved-order recovery keeps its original partition and account after a rename and detachment", async () => {
 	const { convex } = await setup("https://www.renamed.example/");

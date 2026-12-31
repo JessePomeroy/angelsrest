@@ -1,7 +1,5 @@
 export type BoundedBytes =
-	| { status: "ok"; bytes: Buffer }
-	| { status: "missing" }
-	| { status: "too_large" };
+	{ status: "ok"; bytes: Buffer } | { status: "missing" } | { status: "too_large" };
 
 /**
  * Read a request or response body incrementally, stopping as soon as the

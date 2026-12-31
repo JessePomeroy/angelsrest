@@ -238,22 +238,21 @@ describe("handle checkout orchestration", () => {
 		}
 	});
 
-	it.each([
-		true,
-		false,
-		"unknown",
-	] as const)("resets a rejected attempt only after confirmed release (%s)", async (released) => {
-		const test = captureHarness();
-		test.options.verifyReadiness = vi.fn().mockRejectedValue(new Error("provider unavailable"));
-		if (released === "unknown")
-			test.admissionClient.release.mockRejectedValue(new Error("timeout"));
-		else test.admissionClient.release.mockResolvedValue(released);
-		const result = createHandleCheckoutSession(test.options);
-		if (released === true) await expect(result).rejects.toMatchObject({ status: 409 });
-		else await expect(result).rejects.toThrow("Payments are temporarily unavailable.");
-		expect(test.create).not.toHaveBeenCalled();
-		expect(test.admissionClient.markCreating).not.toHaveBeenCalled();
-	});
+	it.each([true, false, "unknown"] as const)(
+		"resets a rejected attempt only after confirmed release (%s)",
+		async (released) => {
+			const test = captureHarness();
+			test.options.verifyReadiness = vi.fn().mockRejectedValue(new Error("provider unavailable"));
+			if (released === "unknown")
+				test.admissionClient.release.mockRejectedValue(new Error("timeout"));
+			else test.admissionClient.release.mockResolvedValue(released);
+			const result = createHandleCheckoutSession(test.options);
+			if (released === true) await expect(result).rejects.toMatchObject({ status: 409 });
+			else await expect(result).rejects.toThrow("Payments are temporarily unavailable.");
+			expect(test.create).not.toHaveBeenCalled();
+			expect(test.admissionClient.markCreating).not.toHaveBeenCalled();
+		},
+	);
 
 	it("resets after a lost release response is confirmed by the next admission read", async () => {
 		const test = captureHarness();
@@ -269,33 +268,32 @@ describe("handle checkout orchestration", () => {
 		expect(test.create).not.toHaveBeenCalled();
 	});
 
-	it.each([
-		"creating",
-		"creation_uncertain",
-		"bound",
-	])("preserves %s replay without checking current providers", async (state) => {
-		const test = captureHarness();
-		const begin = test.admissionClient.begin.getMockImplementation();
-		if (!begin) throw new Error("Missing admission fixture");
-		test.admissionClient.begin.mockImplementation(async (input) => ({
-			...(await begin(input)),
-			state,
-		}));
-		delete runtimeEnv.LUMAPRINTS_CONNECTION_CAPTURE_API_SECRET;
-		test.options.verifyReadiness = vi.fn().mockRejectedValue(new Error("must not refresh"));
-		await createHandleCheckoutSession(test.options);
-		expect(test.options.verifyReadiness).not.toHaveBeenCalled();
-		expect(test.admissionClient.release).not.toHaveBeenCalled();
-		expect(test.admissionClient.markCreating).toHaveBeenCalledWith(expect.anything(), HANDLE, {
-			version: 1,
-			currency: "usd",
-			lines: [{ unitPriceCents: 4200, quantity: 1 }],
-			applicationFeeAmountCents: 210,
-		});
-		expect(test.create.mock.calls[0]?.[1]?.idempotencyKey).toBe(
-			`checkout-admission-v1:${"a".repeat(64)}`,
-		);
-	});
+	it.each(["creating", "creation_uncertain", "bound"])(
+		"preserves %s replay without checking current providers",
+		async (state) => {
+			const test = captureHarness();
+			const begin = test.admissionClient.begin.getMockImplementation();
+			if (!begin) throw new Error("Missing admission fixture");
+			test.admissionClient.begin.mockImplementation(async (input) => ({
+				...(await begin(input)),
+				state,
+			}));
+			delete runtimeEnv.LUMAPRINTS_CONNECTION_CAPTURE_API_SECRET;
+			test.options.verifyReadiness = vi.fn().mockRejectedValue(new Error("must not refresh"));
+			await createHandleCheckoutSession(test.options);
+			expect(test.options.verifyReadiness).not.toHaveBeenCalled();
+			expect(test.admissionClient.release).not.toHaveBeenCalled();
+			expect(test.admissionClient.markCreating).toHaveBeenCalledWith(expect.anything(), HANDLE, {
+				version: 1,
+				currency: "usd",
+				lines: [{ unitPriceCents: 4200, quantity: 1 }],
+				applicationFeeAmountCents: 210,
+			});
+			expect(test.create.mock.calls[0]?.[1]?.idempotencyKey).toBe(
+				`checkout-admission-v1:${"a".repeat(64)}`,
+			);
+		},
+	);
 
 	it("requires supplier-capture enrollment for all new client order checkouts", async () => {
 		const test = captureHarness();
@@ -322,38 +320,35 @@ describe("handle checkout orchestration", () => {
 		expect(JSON.stringify(test.create.mock.calls)).not.toContain("synthetic-api");
 	});
 
-	it.each([
-		"missing-context",
-		"foreign-tenant",
-		"wrong-store",
-		"missing-api",
-		"missing-webhook",
-	])("%s stops before Stripe without falling back to central configuration", async (failure) => {
-		const test = captureHarness();
-		if (failure === "missing-context") test.reserve.mockResolvedValue({ handle: HANDLE });
-		if (failure === "foreign-tenant")
-			test.reserve.mockResolvedValue({
-				handle: HANDLE,
-				lumaprintsConnection: {
-					...test.connection,
-					tenantId: "tenant_22222222-2222-4222-8222-222222222222",
-				},
-			});
-		if (failure === "wrong-store")
-			test.reserve.mockResolvedValue({
-				handle: HANDLE,
-				lumaprintsConnection: { ...test.connection, storeId: 202 },
-			});
-		if (failure === "missing-api") delete runtimeEnv.LUMAPRINTS_CONNECTION_CAPTURE_API_SECRET;
-		if (failure === "missing-webhook")
-			delete runtimeEnv.LUMAPRINTS_CONNECTION_CAPTURE_WEBHOOK_PASSWORD;
-		await expect(createHandleCheckoutSession(test.options)).rejects.toMatchObject(
-			failure === "missing-context" ? { stage: "checkout_snapshot" } : { status: 409 },
-		);
-		expect(test.create).not.toHaveBeenCalled();
-		if (failure === "missing-context") expect(test.admissionClient.begin).not.toHaveBeenCalled();
-		else expect(test.admissionClient.release).toHaveBeenCalledOnce();
-	});
+	it.each(["missing-context", "foreign-tenant", "wrong-store", "missing-api", "missing-webhook"])(
+		"%s stops before Stripe without falling back to central configuration",
+		async (failure) => {
+			const test = captureHarness();
+			if (failure === "missing-context") test.reserve.mockResolvedValue({ handle: HANDLE });
+			if (failure === "foreign-tenant")
+				test.reserve.mockResolvedValue({
+					handle: HANDLE,
+					lumaprintsConnection: {
+						...test.connection,
+						tenantId: "tenant_22222222-2222-4222-8222-222222222222",
+					},
+				});
+			if (failure === "wrong-store")
+				test.reserve.mockResolvedValue({
+					handle: HANDLE,
+					lumaprintsConnection: { ...test.connection, storeId: 202 },
+				});
+			if (failure === "missing-api") delete runtimeEnv.LUMAPRINTS_CONNECTION_CAPTURE_API_SECRET;
+			if (failure === "missing-webhook")
+				delete runtimeEnv.LUMAPRINTS_CONNECTION_CAPTURE_WEBHOOK_PASSWORD;
+			await expect(createHandleCheckoutSession(test.options)).rejects.toMatchObject(
+				failure === "missing-context" ? { stage: "checkout_snapshot" } : { status: 409 },
+			);
+			expect(test.create).not.toHaveBeenCalled();
+			if (failure === "missing-context") expect(test.admissionClient.begin).not.toHaveBeenCalled();
+			else expect(test.admissionClient.release).toHaveBeenCalledOnce();
+		},
+	);
 
 	it("an explicit non-supplier reservation needs no supplier credentials", async () => {
 		const test = captureHarness();
@@ -363,33 +358,35 @@ describe("handle checkout orchestration", () => {
 		expect(test.create).toHaveBeenCalledTimes(1);
 	});
 
-	it.each([
-		undefined,
-		"frozen-v1",
-	])("opts in only with the explicit Angels Rest gate: %s", async (mode) => {
-		runtimeEnv.ORDER_PRODUCERS_STATE = "open";
-		runtimeEnv.PRINT_INPUT_PROTOCOL = mode;
-		const site = "angelsrest.online";
-		const test = harness({
-			site,
-			successUrl: `https://${site}/checkout/success`,
-			cancelUrl: `https://${site}/checkout/cancel`,
-			tenantCheckout: buildTenantCheckoutOptions({
-				tenant: { siteUrl: site },
-				kind: "print",
-				subtotalCents: 4200,
-			}),
-		});
-		await createHandleCheckoutSession(test.options);
-		expect(test.reserve).toHaveBeenCalledWith(
-			expect.objectContaining(mode ? { printInputVersion: 1 } : { site }),
-		);
-		expect(test.create.mock.calls[0]?.[0].metadata?.printInputVersion).toBe(mode ? "1" : undefined);
-		if (!mode)
-			expect(test.reserve).not.toHaveBeenCalledWith(
-				expect.objectContaining({ printInputVersion: 1 }),
+	it.each([undefined, "frozen-v1"])(
+		"opts in only with the explicit Angels Rest gate: %s",
+		async (mode) => {
+			runtimeEnv.ORDER_PRODUCERS_STATE = "open";
+			runtimeEnv.PRINT_INPUT_PROTOCOL = mode;
+			const site = "angelsrest.online";
+			const test = harness({
+				site,
+				successUrl: `https://${site}/checkout/success`,
+				cancelUrl: `https://${site}/checkout/cancel`,
+				tenantCheckout: buildTenantCheckoutOptions({
+					tenant: { siteUrl: site },
+					kind: "print",
+					subtotalCents: 4200,
+				}),
+			});
+			await createHandleCheckoutSession(test.options);
+			expect(test.reserve).toHaveBeenCalledWith(
+				expect.objectContaining(mode ? { printInputVersion: 1 } : { site }),
 			);
-	});
+			expect(test.create.mock.calls[0]?.[0].metadata?.printInputVersion).toBe(
+				mode ? "1" : undefined,
+			);
+			if (!mode)
+				expect(test.reserve).not.toHaveBeenCalledWith(
+					expect.objectContaining({ printInputVersion: 1 }),
+				);
+		},
+	);
 	it.each([
 		["missing", undefined],
 		["explicit closed", "closed"],

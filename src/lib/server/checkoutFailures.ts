@@ -1,11 +1,7 @@
 import type { CatalogBoundaryPhase } from "$lib/server/catalogCommerceClients";
 
 export type CurrentCheckoutCommercePhase =
-	| CatalogBoundaryPhase
-	| "query"
-	| "graph"
-	| "resolver"
-	| "authority";
+	CatalogBoundaryPhase | "query" | "graph" | "resolver" | "authority";
 
 export type CurrentCheckoutFailureKind = "selection_changed" | "unavailable" | "invalid_authority";
 

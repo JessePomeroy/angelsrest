@@ -18,18 +18,13 @@ describe("Blog page requests", () => {
 		expect(loadIndex).toHaveBeenCalledWith(pageNumber);
 	});
 
-	it.each([
-		"?page=0",
-		"?page=-1",
-		"?page=1.5",
-		"?page=",
-		"?page=01",
-		"?page=2&page=3",
-		"?page=no",
-	])("rejects malformed page %s", async (query) => {
-		await expect(
-			Promise.resolve().then(() => load({ url: new URL(`https://example.test/blog${query}`) })),
-		).rejects.toMatchObject({ status: 404 });
-		expect(loadIndex).not.toHaveBeenCalled();
-	});
+	it.each(["?page=0", "?page=-1", "?page=1.5", "?page=", "?page=01", "?page=2&page=3", "?page=no"])(
+		"rejects malformed page %s",
+		async (query) => {
+			await expect(
+				Promise.resolve().then(() => load({ url: new URL(`https://example.test/blog${query}`) })),
+			).rejects.toMatchObject({ status: 404 });
+			expect(loadIndex).not.toHaveBeenCalled();
+		},
+	);
 });

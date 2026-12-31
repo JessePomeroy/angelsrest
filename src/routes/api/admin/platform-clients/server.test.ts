@@ -155,26 +155,26 @@ it("reads exact normalized identity and returns no credentials", async () => {
 	expect(mocks.password).not.toHaveBeenCalled();
 	expect(mocks.mutation).not.toHaveBeenCalled();
 });
-it.each([
-	matching,
-	{ ...matching, kind: "conflict", conflicts: ["email"] },
-])("observes an existing setup without another credential generation: $kind", async (status) => {
-	mocks.query.mockResolvedValue(status);
-	expect(await (await create()).json()).toEqual({ kind: "observed", status });
-	expect(mocks.password).not.toHaveBeenCalled();
-	expect(mocks.mutation).not.toHaveBeenCalled();
-});
-it.each([
-	new ConvexError("PLATFORM_CLIENT_SITE_IN_USE"),
-	new Error("sensitive-provider-detail"),
-])("reads after a duplicate or uncertain write without replaying or exposing the losing password", async (cause) => {
-	mocks.query.mockResolvedValueOnce(absent).mockResolvedValueOnce(matching);
-	mocks.mutation.mockRejectedValue(cause);
-	expect(await (await create()).json()).toEqual({ kind: "observed", status: matching });
-	expect(mocks.password).toHaveBeenCalledTimes(1);
-	expect(mocks.mutation).toHaveBeenCalledTimes(1);
-	expect(mocks.query).toHaveBeenCalledTimes(2);
-});
+it.each([matching, { ...matching, kind: "conflict", conflicts: ["email"] }])(
+	"observes an existing setup without another credential generation: $kind",
+	async (status) => {
+		mocks.query.mockResolvedValue(status);
+		expect(await (await create()).json()).toEqual({ kind: "observed", status });
+		expect(mocks.password).not.toHaveBeenCalled();
+		expect(mocks.mutation).not.toHaveBeenCalled();
+	},
+);
+it.each([new ConvexError("PLATFORM_CLIENT_SITE_IN_USE"), new Error("sensitive-provider-detail")])(
+	"reads after a duplicate or uncertain write without replaying or exposing the losing password",
+	async (cause) => {
+		mocks.query.mockResolvedValueOnce(absent).mockResolvedValueOnce(matching);
+		mocks.mutation.mockRejectedValue(cause);
+		expect(await (await create()).json()).toEqual({ kind: "observed", status: matching });
+		expect(mocks.password).toHaveBeenCalledTimes(1);
+		expect(mocks.mutation).toHaveBeenCalledTimes(1);
+		expect(mocks.query).toHaveBeenCalledTimes(2);
+	},
+);
 it("leaves an absent read after an uncertain mutation available only for an explicit new request", async () => {
 	mocks.mutation.mockRejectedValue(new Error("lost connection"));
 	expect(await (await create()).json()).toEqual({ kind: "observed", status: absent });

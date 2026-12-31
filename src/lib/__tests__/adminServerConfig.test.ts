@@ -76,18 +76,18 @@ describe("admin server secret custody", () => {
 		);
 	});
 
-	it.each([
-		"https://other-deployment.convex.cloud",
-		"https://loyal-swan-967.convex.cloud/",
-	])("disables only the Editor upload authorities for mismatched %s", async (convexUrl) => {
-		publicEnv.PUBLIC_CONVEX_URL = convexUrl;
-		const { adminServerConfig } = await import("$lib/config/admin.server");
+	it.each(["https://other-deployment.convex.cloud", "https://loyal-swan-967.convex.cloud/"])(
+		"disables only the Editor upload authorities for mismatched %s",
+		async (convexUrl) => {
+			publicEnv.PUBLIC_CONVEX_URL = convexUrl;
+			const { adminServerConfig } = await import("$lib/config/admin.server");
 
-		expect(adminServerConfig.catalogPrivateEditorUpload).toBeUndefined();
-		expect(adminServerConfig.convexUrl).toBe(convexUrl.replace(/\/+$/, ""));
-		expect(adminServerConfig.verifyAdmin).toBe(verifySiteAdminRequest);
-		expect(adminServerConfig.cmsMediaDeletionCompletionSecret).toBe("completion-secret");
-	});
+			expect(adminServerConfig.catalogPrivateEditorUpload).toBeUndefined();
+			expect(adminServerConfig.convexUrl).toBe(convexUrl.replace(/\/+$/, ""));
+			expect(adminServerConfig.verifyAdmin).toBe(verifySiteAdminRequest);
+			expect(adminServerConfig.cmsMediaDeletionCompletionSecret).toBe("completion-secret");
+		},
+	);
 
 	it.each([
 		{
@@ -150,18 +150,18 @@ describe("admin server secret custody", () => {
 			hostJournalSecret: `${"h".repeat(31)}:`,
 			storageCallerSecret: "s".repeat(32),
 		},
-	])("omits Editor upload authorities for $name", async ({
-		hostJournalSecret,
-		storageCallerSecret,
-	}) => {
-		privateEnv.CATALOG_PRIVATE_EDITOR_UPLOAD_HOST_JOURNAL_SECRET = hostJournalSecret;
-		privateEnv.CATALOG_PRIVATE_EDITOR_UPLOAD_STORAGE_CALLER_SECRET = storageCallerSecret;
-		const { adminServerConfig } = await import("$lib/config/admin.server");
+	])(
+		"omits Editor upload authorities for $name",
+		async ({ hostJournalSecret, storageCallerSecret }) => {
+			privateEnv.CATALOG_PRIVATE_EDITOR_UPLOAD_HOST_JOURNAL_SECRET = hostJournalSecret;
+			privateEnv.CATALOG_PRIVATE_EDITOR_UPLOAD_STORAGE_CALLER_SECRET = storageCallerSecret;
+			const { adminServerConfig } = await import("$lib/config/admin.server");
 
-		expect(adminServerConfig.catalogPrivateEditorUpload).toBeUndefined();
-		expect(adminServerConfig.verifyAdmin).toBe(verifySiteAdminRequest);
-		expect(adminServerConfig.cmsMediaDeletionCompletionSecret).toBe("completion-secret");
-	});
+			expect(adminServerConfig.catalogPrivateEditorUpload).toBeUndefined();
+			expect(adminServerConfig.verifyAdmin).toBe(verifySiteAdminRequest);
+			expect(adminServerConfig.cmsMediaDeletionCompletionSecret).toBe("completion-secret");
+		},
+	);
 
 	it.each([
 		{
@@ -184,17 +184,17 @@ describe("admin server secret custody", () => {
 			hostJournalSecret: "h".repeat(512),
 			storageCallerSecret: "s".repeat(512),
 		},
-	])("preserves and enables $name credentials", async ({
-		hostJournalSecret,
-		storageCallerSecret,
-	}) => {
-		privateEnv.CATALOG_PRIVATE_EDITOR_UPLOAD_HOST_JOURNAL_SECRET = hostJournalSecret;
-		privateEnv.CATALOG_PRIVATE_EDITOR_UPLOAD_STORAGE_CALLER_SECRET = storageCallerSecret;
-		const { adminServerConfig } = await import("$lib/config/admin.server");
+	])(
+		"preserves and enables $name credentials",
+		async ({ hostJournalSecret, storageCallerSecret }) => {
+			privateEnv.CATALOG_PRIVATE_EDITOR_UPLOAD_HOST_JOURNAL_SECRET = hostJournalSecret;
+			privateEnv.CATALOG_PRIVATE_EDITOR_UPLOAD_STORAGE_CALLER_SECRET = storageCallerSecret;
+			const { adminServerConfig } = await import("$lib/config/admin.server");
 
-		expect(adminServerConfig.catalogPrivateEditorUpload).toMatchObject({
-			hostJournalSecret,
-			storageCallerSecret,
-		});
-	});
+			expect(adminServerConfig.catalogPrivateEditorUpload).toMatchObject({
+				hostJournalSecret,
+				storageCallerSecret,
+			});
+		},
+	);
 });

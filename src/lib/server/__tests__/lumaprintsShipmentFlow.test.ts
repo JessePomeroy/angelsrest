@@ -215,40 +215,40 @@ it("releases a failed send with its saved context and retries the same email key
 	expect(s.send.mock.calls[0]).toEqual(s.send.mock.calls[1]);
 });
 
-it.each([
-	"within_window",
-	"expired_window",
-])("keeps an uncertain completion retry bounded and scoped to the original supplier (%s)", async (window) => {
-	const s = await fixture();
-	let loseCompletion = true;
-	s.mutation.mockImplementation((...parameters: Parameters<ConvexHttpClient["mutation"]>) => {
-		if (
-			loseCompletion &&
-			getFunctionName(parameters[0]) === "orders:completeShipmentEmailNotificationV2"
-		) {
-			loseCompletion = false;
-			return Promise.reject(new Error("synthetic checkpoint loss"));
-		}
-		return s.mutate(...parameters);
-	});
-	await expect(deliver(s.a.connection.connectionRef)).rejects.toThrow("checkpoint loss");
-	expect((await deliver(s.a.connection.connectionRef)).status).toBe(503);
-	vi.setSystemTime(
-		Date.now() + (window === "within_window" ? 16 * 60 * 1000 : 23 * 60 * 60 * 1000),
-	);
-	expect(await (await deliver(s.a.connection.connectionRef)).json()).toEqual({
-		received: true,
-		status: window === "within_window" ? "processed" : "delivery_uncertain",
-	});
-	const attempts = window === "within_window" ? 2 : 1;
-	expect(s.send).toHaveBeenCalledTimes(attempts);
-	if (window === "within_window") expect(s.send.mock.calls[0]).toEqual(s.send.mock.calls[1]);
-	expect((await deliver(s.b.connection.connectionRef, "client2:password2")).status).toBe(200);
-	expect(s.send).toHaveBeenCalledTimes(attempts + 1);
-	expect(await s.t.run((ctx) => ctx.db.get(s.a.order._id))).toMatchObject({
-		shipmentEmailDeliveryStatus: window === "within_window" ? "sent" : "uncertain",
-	});
-});
+it.each(["within_window", "expired_window"])(
+	"keeps an uncertain completion retry bounded and scoped to the original supplier (%s)",
+	async (window) => {
+		const s = await fixture();
+		let loseCompletion = true;
+		s.mutation.mockImplementation((...parameters: Parameters<ConvexHttpClient["mutation"]>) => {
+			if (
+				loseCompletion &&
+				getFunctionName(parameters[0]) === "orders:completeShipmentEmailNotificationV2"
+			) {
+				loseCompletion = false;
+				return Promise.reject(new Error("synthetic checkpoint loss"));
+			}
+			return s.mutate(...parameters);
+		});
+		await expect(deliver(s.a.connection.connectionRef)).rejects.toThrow("checkpoint loss");
+		expect((await deliver(s.a.connection.connectionRef)).status).toBe(503);
+		vi.setSystemTime(
+			Date.now() + (window === "within_window" ? 16 * 60 * 1000 : 23 * 60 * 60 * 1000),
+		);
+		expect(await (await deliver(s.a.connection.connectionRef)).json()).toEqual({
+			received: true,
+			status: window === "within_window" ? "processed" : "delivery_uncertain",
+		});
+		const attempts = window === "within_window" ? 2 : 1;
+		expect(s.send).toHaveBeenCalledTimes(attempts);
+		if (window === "within_window") expect(s.send.mock.calls[0]).toEqual(s.send.mock.calls[1]);
+		expect((await deliver(s.b.connection.connectionRef, "client2:password2")).status).toBe(200);
+		expect(s.send).toHaveBeenCalledTimes(attempts + 1);
+		expect(await s.t.run((ctx) => ctx.db.get(s.a.order._id))).toMatchObject({
+			shipmentEmailDeliveryStatus: window === "within_window" ? "sent" : "uncertain",
+		});
+	},
+);
 
 it("rejects registry identity drift before receipt attachment or email", async () => {
 	const s = await fixture();
