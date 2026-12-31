@@ -107,3 +107,128 @@ describe("admin layout authorization", () => {
 		expect(JSON.stringify(data)).not.toContain(privateEnv.GALLERY_ADMIN_SECRET);
 	});
 });
+
+describe("login confirmed while the admin opens", () => {
+	const TOKEN = "confirmed-login-token";
+	const access = { authorized: true, tier: "full", enabledFeatures: ["editor"] };
+	const sessionCookie = { name: "__Secure-better-auth.session_token", value: "stored-session" };
+
+	/** Better Auth answers `answer`. The checks that follow use the token in `cookieToken`. */
+	function open({
+		answer = async () => Response.json({ token: TOKEN }),
+		cookieToken = TOKEN,
+		cookies = [sessionCookie],
+	}: {
+		answer?: (path: string, init: RequestInit) => Promise<Response>;
+		cookieToken?: string;
+		cookies?: { name: string; value: string }[];
+	} = {}) {
+		mockRequireAuthWithIdentity.mockResolvedValue({
+			token: cookieToken,
+			identity: { email: "creator@example.com", name: null, subject: "user-1" },
+		});
+		const fetch = vi.fn(answer);
+		return { fetch, data: load({ cookies: { getAll: () => cookies }, fetch } as never) };
+	}
+
+	beforeEach(() => {
+		vi.clearAllMocks();
+		mockGetSiteAdminAccess.mockResolvedValue(access);
+	});
+
+	it("hands the page its login token once the session and the membership are both confirmed", async () => {
+		const { fetch, data } = open();
+
+		await expect(data).resolves.toMatchObject({
+			adminSession: { status: "authorized", email: "creator@example.com" },
+			confirmedLoginToken: TOKEN,
+		});
+		expect(mockGetSiteAdminAccess).toHaveBeenCalledWith(TOKEN, "creator@example.com");
+		// Extending the session here would use up the day's renewal without the browser's own check.
+		expect(fetch).toHaveBeenCalledExactlyOnceWith(
+			"/api/auth/convex/token?disableRefresh=true",
+			expect.anything(),
+		);
+	});
+
+	it("asks for the token before anything reads the token cookie", async () => {
+		const answer = Promise.withResolvers<Response>();
+		const { data } = open({ answer: () => answer.promise });
+		await Promise.resolve();
+		expect(mockRequireAuthWithIdentity).not.toHaveBeenCalled();
+
+		answer.resolve(Response.json({ token: TOKEN }));
+		await data;
+		expect(mockRequireAuthWithIdentity).toHaveBeenCalledOnce();
+	});
+
+	it.each([
+		["someone without site membership", { authorized: false, tier: "basic" }],
+		["someone whose membership could not be read", null],
+	])("gives no token to %s", async (_who, refused) => {
+		mockGetSiteAdminAccess.mockResolvedValue(refused);
+		const data = await open().data;
+
+		expect(data.adminSession.status).toBe("unauthorized");
+		expect(JSON.stringify(data)).not.toContain(TOKEN);
+	});
+
+	it("gives no token to someone whose session the backend does not accept", async () => {
+		const { data } = open();
+		mockRequireAuthWithIdentity.mockRejectedValue(new Error("invalid session"));
+
+		expect(JSON.stringify(await data)).not.toContain(TOKEN);
+		expect(mockGetSiteAdminAccess).not.toHaveBeenCalled();
+	});
+
+	it("gives no token when the checks were made with another one", async () => {
+		const data = await open({ cookieToken: "token-of-another-login" }).data;
+
+		expect(data.adminSession.status).toBe("authorized");
+		expect(data).not.toHaveProperty("confirmedLoginToken");
+	});
+
+	it("does not ask for a visitor without a session", async () => {
+		const { fetch, data } = open({ cookies: [{ name: "theme", value: "dark" }] });
+		await data;
+
+		expect(fetch).not.toHaveBeenCalled();
+	});
+
+	it.each<[string, () => Promise<Response>]>([
+		["refuses", async () => Response.json({ code: "UNAUTHORIZED" }, { status: 401 })],
+		["breaks", async () => new Response("Internal Error", { status: 500 })],
+		[
+			"fails with a token in its answer",
+			async () => Response.json({ token: TOKEN }, { status: 500 }),
+		],
+		["answers nonsense", async () => new Response("<html>")],
+		["answers without a token", async () => Response.json({ token: null })],
+		["cannot be reached", async () => Promise.reject(new TypeError("fetch failed"))],
+	])("leaves the login to the browser when the login service %s", async (_what, answer) => {
+		const data = await open({ answer }).data;
+
+		expect(data.adminSession.status).toBe("authorized");
+		expect(data).not.toHaveProperty("confirmedLoginToken");
+	});
+
+	it("waits three seconds at most for the login service", async () => {
+		const timeout = vi.spyOn(AbortSignal, "timeout").mockImplementation((ms) => {
+			expect(ms).toBe(3_000);
+			return AbortSignal.abort(new DOMException("too slow", "TimeoutError"));
+		});
+		try {
+			const data = await open({
+				answer: async (_path, { signal }) => {
+					signal?.throwIfAborted();
+					return new Promise<Response>(() => {});
+				},
+			}).data;
+
+			expect(data.adminSession.status).toBe("authorized");
+			expect(data).not.toHaveProperty("confirmedLoginToken");
+		} finally {
+			timeout.mockRestore();
+		}
+	});
+});
