@@ -15,6 +15,7 @@ const portraitPreview = params.has("portrait")
  ? "data:image/svg+xml," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="480" height="960"><rect width="480" height="960" fill="#74828f"/></svg>')
  : null;
 const previewServer = params.get("previews");
+const thumbServer = params.get("thumbs");
 const completeData = {
  ...deliveryData,
  accessGrant: "fixture-grant",
@@ -26,6 +27,7 @@ const completeData = {
   filename: filename ?? image.filename,
   canPreview: !raw,
   fileLabel: raw ? filename?.split(".").at(-1)?.toUpperCase() ?? "RAW" : video ? "MP4" : image.fileLabel,
+  thumbUrl: thumbServer ? `${thumbServer}/${index + 1}.svg` : image.thumbUrl,
   previewUrl: previewServer
    ? `${previewServer}/${index + 1}.svg`
    : video
