@@ -76,6 +76,12 @@ Admin access. `src/routes/admin/+layout.server.ts` checks both before child
 loaders return sensitive data. Convex functions independently enforce site or
 creator membership.
 
+Before those checks the layout asks Better Auth for a new Convex login token
+(`src/lib/server/adminLoginConfirmation.ts`), which it gives only for a stored
+session. If both checks then pass with that same token, the private, no-store data
+response carries it and the browser signs in to Convex without asking again. In
+every other case the browser asks for its own token.
+
 Browser queries use the authenticated Convex WebSocket. Mutations use
 `/api/admin/mutation`, which validates the cookie and creates a fresh
 authenticated HTTP client. `createAdminBrowserCapabilities` forbids server-only

@@ -9,6 +9,7 @@ import { browser } from "$app/environment";
 import { invalidateAll } from "$app/navigation";
 import { PUBLIC_CONVEX_URL } from "$env/static/public";
 import { authClient } from "$lib/auth/client";
+import { ADMIN_CONVEX_OPTIONS } from "$lib/adminConvexConnection";
 import { reloadAdminPage, reloadAdminRoot } from "$lib/adminFullPageReload";
 import { createLoginRenewal } from "$lib/adminLoginRenewal";
 import { adminConfig } from "$lib/config/admin";
@@ -28,6 +29,17 @@ let signOutPending = $state(false);
 let recoveryGeneration = 0;
 onDestroy(() => {
 	recoveryGeneration += 1;
+});
+
+// The server confirmed this session a moment ago. Let that stand as the first
+// answer, so the page need not stay closed until the browser has asked too. The
+// browser still asks at once, and its answer replaces this one: "signed out" or
+// another account closes the page. Only the email is ever read from a session here.
+untrack(() => {
+	if (!data.confirmedLoginToken || data.adminSession?.status !== "authorized") return;
+	authClient.hydrateSession({
+		user: { email: data.adminSession.email },
+	} as Parameters<typeof authClient.hydrateSession>[0]);
 });
 
 if (authClient) {
@@ -184,22 +196,42 @@ async function signOutOfRecovery() {
 // continue through the `/api/admin/mutation` HTTP proxy — the
 // duplication is intentional belt-and-suspenders, and keeps the
 // mutation path cookie-only for defence-in-depth.
-//
-// Better Auth makes a new token for every request, so the first one is good for
-// its full 15 minutes. `initialAuthTokenReuse` renews it just before it ends.
-// Without it Convex asks for a second token at once, and if both carry the same
-// second it never plans a renewal and drops the connection when the token ends.
 const loginRenewal = createLoginRenewal(() =>
 	authClient.convex.token({ fetchOptions: { timeout: TOKEN_REQUEST_TIMEOUT_MS } }),
 );
-const convexClient = setupConvex(PUBLIC_CONVEX_URL, { initialAuthTokenReuse: true });
+// The token that came with the server's answer serves one sign-in, the one that
+// answer allows. Every renewal and every later sign-in asks Better Auth again.
+let usedLoginToken: string | undefined;
+function takeConfirmedToken() {
+	// Untracked: `setupAuth` calls this in an effect, which must not run again
+	// when a later check of the session brings a newer token.
+	const token = untrack(() => data.confirmedLoginToken);
+	if (!token || token === usedLoginToken) return;
+	usedLoginToken = token;
+	return token;
+}
+// True only while the page waits for its very first token, never during a renewal.
+let awaitingFirstToken = $state(false);
+let hadFirstToken = false;
+async function fetchAccessToken({ forceRefreshToken }: { forceRefreshToken: boolean }) {
+	const confirmed = forceRefreshToken ? undefined : takeConfirmedToken();
+	if (!confirmed && !hadFirstToken) awaitingFirstToken = true;
+	const token = confirmed ?? (await loginRenewal.fetchAccessToken());
+	// Convex asks once more, at once, when its first request brings no token.
+	if (token || forceRefreshToken) {
+		hadFirstToken = true;
+		awaitingFirstToken = false;
+	}
+	return token;
+}
+const convexClient = setupConvex(PUBLIC_CONVEX_URL, ADMIN_CONVEX_OPTIONS);
 setupAuth(
 	() => ({
 		// Check the session first. Reading recoveryStatus once authorized would
 		// restart setupAuth when the refresh settles and waste a token request.
 		isLoading: !serverSessionAuthorized && recoveryStatus === "refreshing",
 		isAuthenticated: serverSessionAuthorized,
-		fetchAccessToken: loginRenewal.fetchAccessToken,
+		fetchAccessToken,
 	}),
 	{ initialState: { isAuthenticated: untrack(() => serverSessionAuthorized) } },
 );
@@ -221,9 +253,9 @@ $effect(() => {
 	convexAuthStarted = serverSessionAuthorized;
 });
 
-// hasEverConnected turns true when the socket first opens with no token request
-// outstanding. Dropped connections and token renewals never reset it, so the
-// timeout below applies to the first sign-in only, not to a page in use.
+// hasEverConnected turns true when the socket first opens. Neither a dropped
+// connection nor a token renewal resets it or the wait for the first token, so
+// the timeout below applies to the first sign-in only, not to a page in use.
 let convexConnected = $state(convexClient.connectionState().hasEverConnected);
 onDestroy(
 	convexClient.subscribeToConnectionState((connection) => {
@@ -234,7 +266,7 @@ onDestroy(
 let signingIn = $derived(
 	clientSessionPending ||
 		(shouldHoldAdminShell && recoveryStatus !== "settled") ||
-		(serverSessionAuthorized && (convexAuth.isLoading || !convexConnected)),
+		(serverSessionAuthorized && (convexAuth.isLoading || awaitingFirstToken || !convexConnected)),
 );
 let signInTimedOut = $state(false);
 $effect(() => {

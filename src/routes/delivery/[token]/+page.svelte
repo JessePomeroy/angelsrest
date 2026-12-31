@@ -6,12 +6,22 @@ import { enhance } from "$app/forms";
 import { PUBLIC_CONVEX_URL } from "$env/static/public";
 import PrivateCapabilityHead from "$lib/components/PrivateCapabilityHead.svelte";
 import DeliveryGallery from "./DeliveryGallery.svelte";
-import type { PageProps } from "./$types";
+import type { GalleryPlace } from "./galleryPlace";
+import type { PageProps, Snapshot } from "./$types";
 
 let { data, form }: Pick<PageProps, "data" | "form"> = $props();
 setupConvex(PUBLIC_CONVEX_URL);
 // A refreshed snapshot retains active downloads; a new capability disposes them.
 const capability = $derived(JSON.stringify([data.gallery._id, data.token, data.accessGrant, data.workerUrl]));
+
+let gallery = $state<ReturnType<typeof DeliveryGallery>>();
+/** Back, a reload, or a tab the phone had dropped returns to the same photo, view and selection. */
+export const snapshot: Snapshot<GalleryPlace | null> = {
+	capture: () => gallery?.capture() ?? null,
+	restore: (place) => {
+		if (place) void gallery?.restore(place);
+	},
+};
 
 // Private pages send no referrer, so browsers mark a plain form post as coming from
 // nowhere and SvelteKit refuses it. Only the scripted post works: hold the button for it.
@@ -52,7 +62,7 @@ const problem = $derived(
 	</section>
 {:else}
 	{#key capability}
-		<DeliveryGallery {data} />
+		<DeliveryGallery bind:this={gallery} {data} />
 	{/key}
 {/if}
 
