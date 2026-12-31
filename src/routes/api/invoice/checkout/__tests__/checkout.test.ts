@@ -399,25 +399,27 @@ describe("invoice checkout route", () => {
 		expect(mocks.stripeSessionCreate).not.toHaveBeenCalled();
 	});
 
-	it.each([
-		"missing-account",
-		"unavailable",
-	])("withholds client service payment when %s", async (failure) => {
-		mocks.resolveStripeTenantForSite.mockResolvedValueOnce({
-			siteUrl: "client.example",
-			tenantId: "tenant_05eb6092-5d8c-43ce-ad26-1a59522bd07b",
-			...(failure === "unavailable" ? { stripeConnectedAccountId: "acct_1234567890TenantA" } : {}),
-		});
-		if (failure === "unavailable") {
-			const { ClientPaymentUnavailableError } = await import("$lib/server/stripeConnect");
-			mocks.verifyReadiness.mockRejectedValueOnce(new ClientPaymentUnavailableError());
-		}
-		await expect(POST(makeRequest({ token: "authorized-token" }))).rejects.toMatchObject({
-			status: 503,
-		});
-		expect(mocks.stripeSessionCreate).not.toHaveBeenCalled();
-		expect(mocks.convexMutation).not.toHaveBeenCalled();
-	});
+	it.each(["missing-account", "unavailable"])(
+		"withholds client service payment when %s",
+		async (failure) => {
+			mocks.resolveStripeTenantForSite.mockResolvedValueOnce({
+				siteUrl: "client.example",
+				tenantId: "tenant_05eb6092-5d8c-43ce-ad26-1a59522bd07b",
+				...(failure === "unavailable"
+					? { stripeConnectedAccountId: "acct_1234567890TenantA" }
+					: {}),
+			});
+			if (failure === "unavailable") {
+				const { ClientPaymentUnavailableError } = await import("$lib/server/stripeConnect");
+				mocks.verifyReadiness.mockRejectedValueOnce(new ClientPaymentUnavailableError());
+			}
+			await expect(POST(makeRequest({ token: "authorized-token" }))).rejects.toMatchObject({
+				status: 503,
+			});
+			expect(mocks.stripeSessionCreate).not.toHaveBeenCalled();
+			expect(mocks.convexMutation).not.toHaveBeenCalled();
+		},
+	);
 
 	it("routes tenant invoices through the token site and connected Stripe account", async () => {
 		mocks.convexQuery.mockResolvedValue({

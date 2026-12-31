@@ -233,51 +233,46 @@ describe("Stripe Connect account foundation", () => {
 		expect(s.store.bindAccount).not.toHaveBeenCalled();
 	});
 
-	it.each([
-		"dashboard",
-		"losses",
-		"fees",
-		"owner",
-		"tenant",
-		"attempt",
-		"account",
-	])("rejects a mismatched %s before issuing a link", async (field) => {
-		const s = setup();
-		s.prepared.stripeConnectedAccountId = ACCOUNT;
-		const controller = s.account.controller;
-		const metadata = s.account.metadata;
-		if (!controller?.stripe_dashboard || !controller.losses || !controller.fees || !metadata) {
-			throw new Error("Incomplete account fixture");
-		}
-		switch (field) {
-			case "dashboard":
-				controller.stripe_dashboard.type = "express";
-				break;
-			case "losses":
-				controller.losses.payments = "application";
-				break;
-			case "fees":
-				controller.fees.payer = "application";
-				break;
-			case "owner":
-				metadata.platformClientId = "other-client";
-				break;
-			case "tenant":
-				metadata.commerceTenantId = "other-tenant";
-				break;
-			case "attempt":
-				metadata.stripeConnectAttemptId = "other-attempt";
-				break;
-			case "account":
-				s.account.id = OTHER_ACCOUNT;
-				break;
-		}
-		await expect(createStripeConnectOnboardingSession(s.options)).rejects.toMatchObject({
-			status: 409,
-		});
-		expect(s.store.bindAccount).not.toHaveBeenCalled();
-		expect(s.link).not.toHaveBeenCalled();
-	});
+	it.each(["dashboard", "losses", "fees", "owner", "tenant", "attempt", "account"])(
+		"rejects a mismatched %s before issuing a link",
+		async (field) => {
+			const s = setup();
+			s.prepared.stripeConnectedAccountId = ACCOUNT;
+			const controller = s.account.controller;
+			const metadata = s.account.metadata;
+			if (!controller?.stripe_dashboard || !controller.losses || !controller.fees || !metadata) {
+				throw new Error("Incomplete account fixture");
+			}
+			switch (field) {
+				case "dashboard":
+					controller.stripe_dashboard.type = "express";
+					break;
+				case "losses":
+					controller.losses.payments = "application";
+					break;
+				case "fees":
+					controller.fees.payer = "application";
+					break;
+				case "owner":
+					metadata.platformClientId = "other-client";
+					break;
+				case "tenant":
+					metadata.commerceTenantId = "other-tenant";
+					break;
+				case "attempt":
+					metadata.stripeConnectAttemptId = "other-attempt";
+					break;
+				case "account":
+					s.account.id = OTHER_ACCOUNT;
+					break;
+			}
+			await expect(createStripeConnectOnboardingSession(s.options)).rejects.toMatchObject({
+				status: 409,
+			});
+			expect(s.store.bindAccount).not.toHaveBeenCalled();
+			expect(s.link).not.toHaveBeenCalled();
+		},
+	);
 
 	it("refreshes a verified account without beginning another attempt", async () => {
 		const s = setup();
@@ -297,55 +292,51 @@ describe("Stripe Connect account foundation", () => {
 		expect(s.create).not.toHaveBeenCalled();
 	});
 
-	it.each([
-		createStripeConnectOnboardingSession,
-		refreshStripeConnectOnboardingSession,
-	])("refuses disconnected accounts before any provider action: %s", async (onboard) => {
-		const s = setup();
-		s.prepared.stripeConnectedAccountId = ACCOUNT;
-		s.store.readStatus.mockResolvedValue({
-			accountId: ACCOUNT,
-			state: { kind: "disconnected", eventId: "evt_disconnect", disconnectedAt: NOW },
-		});
-		await expect(onboard(s.options)).rejects.toMatchObject({ status: 409 });
-		expect(s.retrieve).not.toHaveBeenCalled();
-		expect(s.create).not.toHaveBeenCalled();
-		expect(s.link).not.toHaveBeenCalled();
-	});
+	it.each([createStripeConnectOnboardingSession, refreshStripeConnectOnboardingSession])(
+		"refuses disconnected accounts before any provider action: %s",
+		async (onboard) => {
+			const s = setup();
+			s.prepared.stripeConnectedAccountId = ACCOUNT;
+			s.store.readStatus.mockResolvedValue({
+				accountId: ACCOUNT,
+				state: { kind: "disconnected", eventId: "evt_disconnect", disconnectedAt: NOW },
+			});
+			await expect(onboard(s.options)).rejects.toMatchObject({ status: 409 });
+			expect(s.retrieve).not.toHaveBeenCalled();
+			expect(s.create).not.toHaveBeenCalled();
+			expect(s.link).not.toHaveBeenCalled();
+		},
+	);
 
-	it.each([
-		"disconnected",
-		"revoked",
-	])("withholds a temporary link if access is %s while Stripe issues it", async (condition) => {
-		const s = setup();
-		s.prepared.stripeConnectedAccountId = ACCOUNT;
-		s.link.mockImplementationOnce(async () => {
-			if (condition === "disconnected")
-				s.store.readStatus.mockResolvedValue({
-					accountId: ACCOUNT,
-					state: { kind: "disconnected", eventId: "evt_disconnect", disconnectedAt: NOW },
-				});
-			else s.store.readStatus.mockRejectedValue(new Error("forbidden"));
-			return { url: "https://connect.stripe.test/private-link" };
-		});
-		await expect(refreshStripeConnectOnboardingSession(s.options)).rejects.toThrow();
-		expect(s.link).toHaveBeenCalledOnce();
-	});
+	it.each(["disconnected", "revoked"])(
+		"withholds a temporary link if access is %s while Stripe issues it",
+		async (condition) => {
+			const s = setup();
+			s.prepared.stripeConnectedAccountId = ACCOUNT;
+			s.link.mockImplementationOnce(async () => {
+				if (condition === "disconnected")
+					s.store.readStatus.mockResolvedValue({
+						accountId: ACCOUNT,
+						state: { kind: "disconnected", eventId: "evt_disconnect", disconnectedAt: NOW },
+					});
+				else s.store.readStatus.mockRejectedValue(new Error("forbidden"));
+				return { url: "https://connect.stripe.test/private-link" };
+			});
+			await expect(refreshStripeConnectOnboardingSession(s.options)).rejects.toThrow();
+			expect(s.link).toHaveBeenCalledOnce();
+		},
+	);
 
-	it.each([
-		null,
-		{},
-		17,
-		"",
-		"https://client.example/path",
-		"https://client.example?x=1",
-	])("rejects invalid input before authorization/provider requests: %j", async (siteUrl) => {
-		const s = setup();
-		await expect(
-			createStripeConnectOnboardingSession({ ...s.options, siteUrl }),
-		).rejects.toMatchObject({ status: 400 });
-		expect(s.store.findClient).not.toHaveBeenCalled();
-	});
+	it.each([null, {}, 17, "", "https://client.example/path", "https://client.example?x=1"])(
+		"rejects invalid input before authorization/provider requests: %j",
+		async (siteUrl) => {
+			const s = setup();
+			await expect(
+				createStripeConnectOnboardingSession({ ...s.options, siteUrl }),
+			).rejects.toMatchObject({ status: 400 });
+			expect(s.store.findClient).not.toHaveBeenCalled();
+		},
+	);
 
 	it("normalizes site input and retains actionable Connect setup errors", () => {
 		expect(normalizeStripeConnectSiteUrl(" https://www.CLIENT.example/ ")).toBe("client.example");

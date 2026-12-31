@@ -56,18 +56,18 @@ test.each([
 	expect(mocks.sandbox).not.toHaveBeenCalled();
 });
 
-test.each([
-	undefined,
-	"ar-sandbox-prepared-12345678-1234-4234-8234-123456789abc",
-])("sandbox calls only its own diagnostic with a saved source: %s", async (sandboxExternalId) => {
-	const response = await POST({
-		request: request(JSON.stringify({ orderId, environment: "sandbox", sandboxExternalId })),
-	});
-	expect(response.status).toBe(200);
-	expect(response.headers.get("cache-control")).toBe("no-store");
-	expect(mocks.sandbox).toHaveBeenCalledExactlyOnceWith({ prepared: true }, sandboxExternalId);
-	expect(mocks.diagnose).not.toHaveBeenCalled();
-});
+test.each([undefined, "ar-sandbox-prepared-12345678-1234-4234-8234-123456789abc"])(
+	"sandbox calls only its own diagnostic with a saved source: %s",
+	async (sandboxExternalId) => {
+		const response = await POST({
+			request: request(JSON.stringify({ orderId, environment: "sandbox", sandboxExternalId })),
+		});
+		expect(response.status).toBe(200);
+		expect(response.headers.get("cache-control")).toBe("no-store");
+		expect(mocks.sandbox).toHaveBeenCalledExactlyOnceWith({ prepared: true }, sandboxExternalId);
+		expect(mocks.diagnose).not.toHaveBeenCalled();
+	},
+);
 
 test("sandbox requires authorization too", async () => {
 	mocks.authorize.mockResolvedValue(null);

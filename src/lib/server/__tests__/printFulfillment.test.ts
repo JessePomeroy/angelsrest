@@ -923,44 +923,47 @@ describe("print fulfillment", () => {
 			storeId: 101,
 			environment: "sandbox",
 		} satisfies LumaPrintsConnection,
-	])("uses the current fulfillment result when a deterministic block result is stale (%j)", async (lumaprintsConnection) => {
-		const { LumaPrintsReconciliationError } = await import("$lib/server/lumaprints");
-		const { submitPrintFulfillment } = await import("../printFulfillment");
-		const claimResults = [
-			{ kind: "reconcile", externalId: session.id },
-			{ kind: "fulfilled", orderNumber: "457" },
-		];
-		convex.mutation.mockImplementation(async (reference: string) => {
-			if (reference === "orders.claimPrintFulfillmentV5") return claimResults.shift();
-			if (reference === "orders.blockPrintFulfillmentReconciliation") return false;
-		});
-		mockFindLumaPrintsOrder.mockRejectedValueOnce(
-			new LumaPrintsReconciliationError("malformed", "blocked", "response_contract"),
-		);
+	])(
+		"uses the current fulfillment result when a deterministic block result is stale (%j)",
+		async (lumaprintsConnection) => {
+			const { LumaPrintsReconciliationError } = await import("$lib/server/lumaprints");
+			const { submitPrintFulfillment } = await import("../printFulfillment");
+			const claimResults = [
+				{ kind: "reconcile", externalId: session.id },
+				{ kind: "fulfilled", orderNumber: "457" },
+			];
+			convex.mutation.mockImplementation(async (reference: string) => {
+				if (reference === "orders.claimPrintFulfillmentV5") return claimResults.shift();
+				if (reference === "orders.blockPrintFulfillmentReconciliation") return false;
+			});
+			mockFindLumaPrintsOrder.mockRejectedValueOnce(
+				new LumaPrintsReconciliationError("malformed", "blocked", "response_contract"),
+			);
 
-		await expect(
-			submitPrintFulfillment(
-				{ convex, getLumaPrintsClient: mockGetLumaPrintsClient },
-				{ ...printInput, lumaprintsConnection, tenantId: lumaprintsConnection?.tenantId },
-			),
-		).resolves.toEqual({
-			kind: "fulfilled",
-			lumaprintsOrderNumber: "457",
-		});
-		const claims = convex.mutation.mock.calls.filter(
-			([reference]: [string]) => reference === "orders.claimPrintFulfillmentV5",
-		);
-		expect(claims).toHaveLength(2);
-		for (const [, args] of claims) {
-			expect(args.lumaprintsConnection).toEqual(lumaprintsConnection);
-		}
-		expect(mockCreateLumaPrintsOrder).not.toHaveBeenCalled();
-		expect(stripe.refunds.create).not.toHaveBeenCalled();
-		expect(convex.mutation).not.toHaveBeenCalledWith(
-			"orders.releasePrintFulfillmentClaim",
-			expect.anything(),
-		);
-	});
+			await expect(
+				submitPrintFulfillment(
+					{ convex, getLumaPrintsClient: mockGetLumaPrintsClient },
+					{ ...printInput, lumaprintsConnection, tenantId: lumaprintsConnection?.tenantId },
+				),
+			).resolves.toEqual({
+				kind: "fulfilled",
+				lumaprintsOrderNumber: "457",
+			});
+			const claims = convex.mutation.mock.calls.filter(
+				([reference]: [string]) => reference === "orders.claimPrintFulfillmentV5",
+			);
+			expect(claims).toHaveLength(2);
+			for (const [, args] of claims) {
+				expect(args.lumaprintsConnection).toEqual(lumaprintsConnection);
+			}
+			expect(mockCreateLumaPrintsOrder).not.toHaveBeenCalled();
+			expect(stripe.refunds.create).not.toHaveBeenCalled();
+			expect(convex.mutation).not.toHaveBeenCalledWith(
+				"orders.releasePrintFulfillmentClaim",
+				expect.anything(),
+			);
+		},
+	);
 
 	it("records a fenced provider receipt after a manual refund commits", async () => {
 		const { submitPrintFulfillment } = await import("../printFulfillment");
@@ -1166,76 +1169,76 @@ describe("print fulfillment", () => {
 		);
 	});
 
-	it.each([
-		"failed",
-		"canceled",
-	] as const)("records %s as operator-blocked and never sends refund-success copy", async (status) => {
-		const { FulfillmentValidationError } = await import("../fulfillmentValidationError");
-		convex.mutation
-			.mockReset()
-			.mockResolvedValueOnce({ kind: "claimed", leaseExpiresAt: Date.now() + 60_000 })
-			.mockResolvedValueOnce({
-				kind: "refund_failed",
+	it.each(["failed", "canceled"] as const)(
+		"records %s as operator-blocked and never sends refund-success copy",
+		async (status) => {
+			const { FulfillmentValidationError } = await import("../fulfillmentValidationError");
+			convex.mutation
+				.mockReset()
+				.mockResolvedValueOnce({ kind: "claimed", leaseExpiresAt: Date.now() + 60_000 })
+				.mockResolvedValueOnce({
+					kind: "refund_failed",
+					stripeRefundId: `re_${status}_123456`,
+					refundStatus: status,
+				})
+				.mockResolvedValueOnce({ kind: "claimed" })
+				.mockResolvedValueOnce(true)
+				.mockResolvedValueOnce(true);
+			stripe.refunds.create.mockResolvedValueOnce({ id: `re_${status}_123456`, status });
+
+			await expect(handle(new FulfillmentValidationError("invalid dimensions"))).resolves.toEqual({
+				kind: "automated_refund_failed",
 				stripeRefundId: `re_${status}_123456`,
 				refundStatus: status,
-			})
-			.mockResolvedValueOnce({ kind: "claimed" })
-			.mockResolvedValueOnce(true)
-			.mockResolvedValueOnce(true);
-		stripe.refunds.create.mockResolvedValueOnce({ id: `re_${status}_123456`, status });
+				errorSummary: "Fulfillment validation rejected",
+			});
+			expect(mockSendAutomatedRefundFailureAlert).toHaveBeenCalledOnce();
+			expect(mockSendFulfillmentFailureAlert).not.toHaveBeenCalled();
+			expect(mockSendCustomerFulfillmentFailure).not.toHaveBeenCalled();
+		},
+	);
 
-		await expect(handle(new FulfillmentValidationError("invalid dimensions"))).resolves.toEqual({
-			kind: "automated_refund_failed",
-			stripeRefundId: `re_${status}_123456`,
-			refundStatus: status,
-			errorSummary: "Fulfillment validation rejected",
-		});
-		expect(mockSendAutomatedRefundFailureAlert).toHaveBeenCalledOnce();
-		expect(mockSendFulfillmentFailureAlert).not.toHaveBeenCalled();
-		expect(mockSendCustomerFulfillmentFailure).not.toHaveBeenCalled();
-	});
+	it.each(["pending", "requires_action"] as const)(
+		"returns %s attention and sends only its leased operator alert",
+		async (status) => {
+			const { FulfillmentValidationError } = await import("../fulfillmentValidationError");
+			convex.mutation
+				.mockReset()
+				.mockResolvedValueOnce({
+					kind: "refund_attention",
+					stripeRefundId: "re_attention_123456",
+					refundStatus: status,
+					attentionReason: "attempts_exhausted",
+				})
+				.mockResolvedValueOnce({ kind: "claimed" })
+				.mockResolvedValueOnce(true)
+				.mockResolvedValueOnce(true);
 
-	it.each([
-		"pending",
-		"requires_action",
-	] as const)("returns %s attention and sends only its leased operator alert", async (status) => {
-		const { FulfillmentValidationError } = await import("../fulfillmentValidationError");
-		convex.mutation
-			.mockReset()
-			.mockResolvedValueOnce({
-				kind: "refund_attention",
+			await expect(handle(new FulfillmentValidationError("invalid dimensions"))).resolves.toEqual({
+				kind: "automated_refund_attention",
 				stripeRefundId: "re_attention_123456",
 				refundStatus: status,
 				attentionReason: "attempts_exhausted",
-			})
-			.mockResolvedValueOnce({ kind: "claimed" })
-			.mockResolvedValueOnce(true)
-			.mockResolvedValueOnce(true);
-
-		await expect(handle(new FulfillmentValidationError("invalid dimensions"))).resolves.toEqual({
-			kind: "automated_refund_attention",
-			stripeRefundId: "re_attention_123456",
-			refundStatus: status,
-			attentionReason: "attempts_exhausted",
-			errorSummary: "Fulfillment validation rejected",
-		});
-		expect(stripe.refunds.create).not.toHaveBeenCalled();
-		expect(stripe.refunds.retrieve).not.toHaveBeenCalled();
-		expect(mockSendAutomatedRefundAttentionAlert).toHaveBeenCalledWith(
-			resend,
-			expect.objectContaining({
-				notificationIdentity: Buffer.from(orderId, "utf8").toString("base64url"),
-			}),
-		);
-		expect(mockSendAutomatedRefundFailureAlert).not.toHaveBeenCalled();
-		expect(mockSendFulfillmentFailureAlert).not.toHaveBeenCalled();
-		expect(mockSendCustomerFulfillmentFailure).not.toHaveBeenCalled();
-		expect(convex.mutation).toHaveBeenNthCalledWith(
-			2,
-			"orders.claimFulfillmentFailureNotificationV3",
-			expect.objectContaining({ audience: "refund_attention" }),
-		);
-	});
+				errorSummary: "Fulfillment validation rejected",
+			});
+			expect(stripe.refunds.create).not.toHaveBeenCalled();
+			expect(stripe.refunds.retrieve).not.toHaveBeenCalled();
+			expect(mockSendAutomatedRefundAttentionAlert).toHaveBeenCalledWith(
+				resend,
+				expect.objectContaining({
+					notificationIdentity: Buffer.from(orderId, "utf8").toString("base64url"),
+				}),
+			);
+			expect(mockSendAutomatedRefundFailureAlert).not.toHaveBeenCalled();
+			expect(mockSendFulfillmentFailureAlert).not.toHaveBeenCalled();
+			expect(mockSendCustomerFulfillmentFailure).not.toHaveBeenCalled();
+			expect(convex.mutation).toHaveBeenNthCalledWith(
+				2,
+				"orders.claimFulfillmentFailureNotificationV3",
+				expect.objectContaining({ audience: "refund_attention" }),
+			);
+		},
+	);
 
 	it("releases a failed email lease and retries with the durable refund", async () => {
 		const { FulfillmentValidationError } = await import("../fulfillmentValidationError");

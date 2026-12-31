@@ -80,24 +80,23 @@ function replaceHeaderValue(offset: number, value: number) {
 	return changed;
 }
 
-test.each([
-	"progressive",
-	"oriented",
-	"grayscale",
-])("checks raw dimensions of a %s JPEG without changing its pixels", async (kind) => {
-	let image = sharp(bytes);
-	if (kind === "oriented") image = image.withMetadata({ orientation: 6 });
-	if (kind === "grayscale") image = image.greyscale();
-	const encoded = await image.jpeg({ progressive: kind === "progressive" }).toBuffer();
-	const { source, dependencies, request } = fixture(200, {}, encoded);
-	const report = await diagnosePreparedPrintImage(source, dependencies);
-	expect(report).toMatchObject({
-		outcome: "passed",
-		image: { width: 12, height: 8, matches: true },
-		provider: { dimensionComparison: "exact" },
-	});
-	expect(request).toHaveBeenCalledTimes(3);
-});
+test.each(["progressive", "oriented", "grayscale"])(
+	"checks raw dimensions of a %s JPEG without changing its pixels",
+	async (kind) => {
+		let image = sharp(bytes);
+		if (kind === "oriented") image = image.withMetadata({ orientation: 6 });
+		if (kind === "grayscale") image = image.greyscale();
+		const encoded = await image.jpeg({ progressive: kind === "progressive" }).toBuffer();
+		const { source, dependencies, request } = fixture(200, {}, encoded);
+		const report = await diagnosePreparedPrintImage(source, dependencies);
+		expect(report).toMatchObject({
+			outcome: "passed",
+			image: { width: 12, height: 8, matches: true },
+			provider: { dimensionComparison: "exact" },
+		});
+		expect(request).toHaveBeenCalledTimes(3);
+	},
+);
 
 test("rejects non-JPEG bytes even with matching hashes and JPEG HTTP headers", async () => {
 	const png = await sharp(bytes).png().toBuffer();
@@ -331,16 +330,17 @@ test("a non-JSON HTTP 200 is unverified rather than proof of image acceptance", 
 	expect(JSON.stringify(report)).not.toContain("private");
 });
 
-test.each([
-	400, 406, 500,
-])("reports HTTP %s without exposing the provider's response text or retrying", async (status) => {
-	const { source, dependencies, request } = fixture(status);
-	const report = await diagnosePreparedPrintImage(source, dependencies);
-	expect(report.outcome).toBe("failed");
-	expect(report.provider?.status).toBe(status);
-	expect(request).toHaveBeenCalledTimes(3);
-	expect(JSON.stringify(report)).not.toMatch(/private|https:/);
-});
+test.each([400, 406, 500])(
+	"reports HTTP %s without exposing the provider's response text or retrying",
+	async (status) => {
+		const { source, dependencies, request } = fixture(status);
+		const report = await diagnosePreparedPrintImage(source, dependencies);
+		expect(report.outcome).toBe("failed");
+		expect(report.provider?.status).toBe(status);
+		expect(request).toHaveBeenCalledTimes(3);
+		expect(JSON.stringify(report)).not.toMatch(/private|https:/);
+	},
+);
 
 test("a changed hash stops before the provider call", async () => {
 	const { source, dependencies, request } = fixture();
@@ -424,48 +424,48 @@ test("sandbox image-only mode never submits an order or uses the production API"
 	expect(JSON.stringify(report)).not.toMatch(/private|sandbox-key|sandbox-secret|https:/);
 });
 
-test.each([
-	false,
-	true,
-])("explicit sandbox submission uses the exact checked JPEG, synthetic recipient, and no retry (transposed=%s)", async (transposed) => {
-	const { source, dependencies, request } = sandboxFixture(
-		transposed ? { actualImageWidth: 8, actualImageHeight: 12 } : {},
-	);
-	request.mockResolvedValueOnce(
-		Response.json({ orderNumber: 10000339499, message: `private ${url}` }, { status: 201 }),
-	);
-	const report = await diagnosePreparedPrintImageInSandbox(source, externalId, dependencies);
-	expect(report).toMatchObject({
-		image: { outcome: transposed ? "unverified" : "passed" },
-		order: {
-			outcome: "queued",
-			status: 201,
-			orderNumber: "10000339499",
-			imageUrlSha256: createHash("sha256").update(url).digest("hex"),
-		},
-	});
-	expect(request).toHaveBeenCalledTimes(4);
-	const [endpoint, options] = request.mock.calls[3];
-	expect(endpoint).toBe("https://us.api-sandbox.lumaprints.com/api/v1/orders");
-	expect(options?.redirect).toBe("error");
-	expect(JSON.parse(String(options?.body))).toMatchObject({
-		externalId,
-		storeId: 84630,
-		recipient: { firstName: "Sandbox", lastName: "Test", addressLine1: "955 E Ball Rd" },
-		orderItems: [
-			{
-				quantity: 1,
-				subcategoryId: 103007,
-				width: 6,
-				height: 4,
-				file: { imageUrl: url },
-				orderItemOptions: [39],
+test.each([false, true])(
+	"explicit sandbox submission uses the exact checked JPEG, synthetic recipient, and no retry (transposed=%s)",
+	async (transposed) => {
+		const { source, dependencies, request } = sandboxFixture(
+			transposed ? { actualImageWidth: 8, actualImageHeight: 12 } : {},
+		);
+		request.mockResolvedValueOnce(
+			Response.json({ orderNumber: 10000339499, message: `private ${url}` }, { status: 201 }),
+		);
+		const report = await diagnosePreparedPrintImageInSandbox(source, externalId, dependencies);
+		expect(report).toMatchObject({
+			image: { outcome: transposed ? "unverified" : "passed" },
+			order: {
+				outcome: "queued",
+				status: 201,
+				orderNumber: "10000339499",
+				imageUrlSha256: createHash("sha256").update(url).digest("hex"),
 			},
-		],
-	});
-	expect(dependencies.issue).toHaveBeenCalledTimes(1);
-	expect(JSON.stringify(report)).not.toMatch(/private|sandbox-key|sandbox-secret|https:/);
-});
+		});
+		expect(request).toHaveBeenCalledTimes(4);
+		const [endpoint, options] = request.mock.calls[3];
+		expect(endpoint).toBe("https://us.api-sandbox.lumaprints.com/api/v1/orders");
+		expect(options?.redirect).toBe("error");
+		expect(JSON.parse(String(options?.body))).toMatchObject({
+			externalId,
+			storeId: 84630,
+			recipient: { firstName: "Sandbox", lastName: "Test", addressLine1: "955 E Ball Rd" },
+			orderItems: [
+				{
+					quantity: 1,
+					subcategoryId: 103007,
+					width: 6,
+					height: 4,
+					file: { imageUrl: url },
+					orderItemOptions: [39],
+				},
+			],
+		});
+		expect(dependencies.issue).toHaveBeenCalledTimes(1);
+		expect(JSON.stringify(report)).not.toMatch(/private|sandbox-key|sandbox-secret|https:/);
+	},
+);
 
 test.each([
 	{ imageUrl: "https://other.example/private.jpg" },

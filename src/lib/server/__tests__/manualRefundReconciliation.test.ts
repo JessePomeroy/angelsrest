@@ -377,16 +377,19 @@ describe("manual refund reconciliation", () => {
 		["missing charge", { charge: null }, {}, "invalid_charge_id"],
 		["missing payment intent", { payment_intent: null }, {}, "invalid_payment_intent_id"],
 		["bad account", {}, { account: "acct_bad" }, "invalid_connected_account"],
-	] as const)("ignores %s before any Stripe read", async (_label, refundPatch, eventPatch, reason) => {
-		await expect(
-			reconcileSucceededManualRefund(event("refund.created", refundPatch, eventPatch), {
-				stripe,
-				convex,
-			}),
-		).resolves.toEqual({ kind: "ignored", reason });
-		expect(list).not.toHaveBeenCalled();
-		expect(mutation).not.toHaveBeenCalled();
-	});
+	] as const)(
+		"ignores %s before any Stripe read",
+		async (_label, refundPatch, eventPatch, reason) => {
+			await expect(
+				reconcileSucceededManualRefund(event("refund.created", refundPatch, eventPatch), {
+					stripe,
+					convex,
+				}),
+			).resolves.toEqual({ kind: "ignored", reason });
+			expect(list).not.toHaveBeenCalled();
+			expect(mutation).not.toHaveBeenCalled();
+		},
+	);
 
 	it.each([
 		["no Session", sessionList([]), "ambiguous_session"],

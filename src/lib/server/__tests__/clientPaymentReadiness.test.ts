@@ -228,25 +228,25 @@ describe("fresh client payment and supplier checks", () => {
 		expect(s.verifyStoreAccess).toHaveBeenCalledOnce();
 	});
 
-	it.each([
-		"tenant",
-		"mode",
-		"webhook",
-		"store",
-	])("refuses supplier %s failure before payment", async (failure) => {
-		const s = setup();
-		if (failure === "webhook")
-			vi.mocked(resolveLumaPrintsWebhookConfiguration).mockImplementation(() => {
-				throw new Error("missing");
-			});
-		if (failure === "store") s.verifyStoreAccess.mockRejectedValue(new Error("provider details"));
-		const connection = {
-			...supplier,
-			...(failure === "tenant" ? { tenantId: "tenant_22222222-2222-4222-8222-222222222222" } : {}),
-			...(failure === "mode" ? { environment: "production" as const } : {}),
-		};
-		await expect(
-			verifyClientCheckoutReadiness({ ...s.options, supplier: connection }),
-		).rejects.toThrow("Payments are temporarily unavailable.");
-	});
+	it.each(["tenant", "mode", "webhook", "store"])(
+		"refuses supplier %s failure before payment",
+		async (failure) => {
+			const s = setup();
+			if (failure === "webhook")
+				vi.mocked(resolveLumaPrintsWebhookConfiguration).mockImplementation(() => {
+					throw new Error("missing");
+				});
+			if (failure === "store") s.verifyStoreAccess.mockRejectedValue(new Error("provider details"));
+			const connection = {
+				...supplier,
+				...(failure === "tenant"
+					? { tenantId: "tenant_22222222-2222-4222-8222-222222222222" }
+					: {}),
+				...(failure === "mode" ? { environment: "production" as const } : {}),
+			};
+			await expect(
+				verifyClientCheckoutReadiness({ ...s.options, supplier: connection }),
+			).rejects.toThrow("Payments are temporarily unavailable.");
+		},
+	);
 });

@@ -82,10 +82,7 @@ export class LumaPrintsSubmissionError extends LumaPrintsError {
 }
 
 export type LumaPrintsReconciliationClass =
-	| "provider_rejected"
-	| "response_contract"
-	| "ambiguous_result"
-	| "client_error";
+	"provider_rejected" | "response_contract" | "ambiguous_result" | "client_error";
 
 export type LumaPrintsReconciliationRetryReason = "transport" | "rate_or_server" | "resource_bound";
 

@@ -174,27 +174,26 @@ it("uses each paid order's original account through queued POST, credential rota
 	expect(s.refund).not.toHaveBeenCalled();
 });
 
-it.each([
-	"missing",
-	"changed_store",
-	"wrong_tenant",
-])("stops %s context before provider HTTP, claims, or refunds", async (fault) => {
-	const s = await fixture();
-	if (fault === "missing") delete privateEnv.LUMAPRINTS_CONNECTION_CLIENT1_API_SECRET;
-	if (fault === "changed_store")
-		privateEnv.LUMAPRINTS_CONNECTIONS = JSON.stringify({
-			version: 1,
-			connections: s.connections.map((entry) => ({ ...entry, storeId: 202 })),
-		});
-	if (fault === "wrong_tenant")
-		await s.t.run((ctx) => ctx.db.patch(s.a.order._id, { lumaprintsConnection: s.b.connection }));
-	await expect(s.finish(s.a)).rejects.toThrow("Print provider temporarily unavailable");
-	expect(fetch).not.toHaveBeenCalled();
-	expect(s.refund).not.toHaveBeenCalled();
-	const stored = await s.t.run((ctx) => ctx.db.get(s.a.order._id));
-	expect(stored?.printFulfillmentClaim).toBeUndefined();
-	expect(stored?.printFulfillmentResolution).toBeUndefined();
-});
+it.each(["missing", "changed_store", "wrong_tenant"])(
+	"stops %s context before provider HTTP, claims, or refunds",
+	async (fault) => {
+		const s = await fixture();
+		if (fault === "missing") delete privateEnv.LUMAPRINTS_CONNECTION_CLIENT1_API_SECRET;
+		if (fault === "changed_store")
+			privateEnv.LUMAPRINTS_CONNECTIONS = JSON.stringify({
+				version: 1,
+				connections: s.connections.map((entry) => ({ ...entry, storeId: 202 })),
+			});
+		if (fault === "wrong_tenant")
+			await s.t.run((ctx) => ctx.db.patch(s.a.order._id, { lumaprintsConnection: s.b.connection }));
+		await expect(s.finish(s.a)).rejects.toThrow("Print provider temporarily unavailable");
+		expect(fetch).not.toHaveBeenCalled();
+		expect(s.refund).not.toHaveBeenCalled();
+		const stored = await s.t.run((ctx) => ctx.db.get(s.a.order._id));
+		expect(stored?.printFulfillmentClaim).toBeUndefined();
+		expect(stored?.printFulfillmentResolution).toBeUndefined();
+	},
+);
 
 it("does not reroute an uncertain receipt when its registry entry disappears", async () => {
 	const s = await fixture();

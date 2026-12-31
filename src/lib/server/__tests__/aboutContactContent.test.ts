@@ -106,14 +106,14 @@ describe("published About and Contact", () => {
 		});
 	});
 
-	it.each([
-		"about",
-		"contact",
-	])("does not publish a partial page when %s is absent", async (key) => {
-		await expect(provider({ ...publishedContent(), [key]: null }).load()).rejects.toMatchObject({
-			status: 503,
-		});
-	});
+	it.each(["about", "contact"])(
+		"does not publish a partial page when %s is absent",
+		async (key) => {
+			await expect(provider({ ...publishedContent(), [key]: null }).load()).rejects.toMatchObject({
+				status: 503,
+			});
+		},
+	);
 
 	it.each([
 		"https://example.com/jesse/session",

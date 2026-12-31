@@ -30,25 +30,28 @@ test.each([
 	["platform:createClient", "PLATFORM_CLIENT_SITE_IN_USE", "PLATFORM_CLIENT_SITE_IN_USE"],
 	["platform:createClient", { internal: "must not leak" }, "[Request ID: fixture] Server Error"],
 	["platform:updateClient", "PLATFORM_CLIENT_SITE_IN_USE", "[Request ID: fixture] Server Error"],
-])("preserves only the expected creation conflict through the real SDK and proxy (%s / %j)", async (name, data, expected) => {
-	const fetch = vi.fn(
-		async () =>
-			new Response(
-				JSON.stringify({
-					status: "error",
-					errorMessage: "[Request ID: fixture] Server Error",
-					errorData: data,
-					logLines: [],
-				}),
-				{ status: 560, headers: { "Content-Type": "application/json" } },
-			),
-	);
-	vi.stubGlobal("fetch", fetch);
-	const response = await request(name);
-	expect(response.status).toBe(500);
-	expect(await response.json()).toEqual({ error: expected });
-	expect(fetch).toHaveBeenCalledOnce();
-});
+])(
+	"preserves only the expected creation conflict through the real SDK and proxy (%s / %j)",
+	async (name, data, expected) => {
+		const fetch = vi.fn(
+			async () =>
+				new Response(
+					JSON.stringify({
+						status: "error",
+						errorMessage: "[Request ID: fixture] Server Error",
+						errorData: data,
+						logLines: [],
+					}),
+					{ status: 560, headers: { "Content-Type": "application/json" } },
+				),
+		);
+		vi.stubGlobal("fetch", fetch);
+		const response = await request(name);
+		expect(response.status).toBe(500);
+		expect(await response.json()).toEqual({ error: expected });
+		expect(fetch).toHaveBeenCalledOnce();
+	},
+);
 
 test("keeps a fresh authenticated client for each successful request", async () => {
 	const fetch = vi.fn(

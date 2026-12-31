@@ -101,18 +101,21 @@ describe("order lookup API", () => {
 		[{ success: false, reason: "missing" }, 403],
 		[{ success: false, reason: "rejected" }, 403],
 		[{ success: false, reason: "unavailable" }, 503],
-	] as const)("fails closed when challenge verification returns %j", async (verification, status) => {
-		mocks.verifyTurnstileToken.mockResolvedValue(verification);
+	] as const)(
+		"fails closed when challenge verification returns %j",
+		async (verification, status) => {
+			mocks.verifyTurnstileToken.mockResolvedValue(verification);
 
-		const response = await POST(
-			postRequest({ email: "buyer@example.com", orderNumber: "ORD-001" }) as never,
-		);
+			const response = await POST(
+				postRequest({ email: "buyer@example.com", orderNumber: "ORD-001" }) as never,
+			);
 
-		await expect(response.json()).resolves.toEqual({ error: "Verification failed" });
-		expect(response.status).toBe(status);
-		expect(response.headers.get("cache-control")).toBe("no-store");
-		expect(mocks.convexQuery).not.toHaveBeenCalled();
-	});
+			await expect(response.json()).resolves.toEqual({ error: "Verification failed" });
+			expect(response.status).toBe(status);
+			expect(response.headers.get("cache-control")).toBe("no-store");
+			expect(mocks.convexQuery).not.toHaveBeenCalled();
+		},
+	);
 
 	it("fails closed after verification when the server capability is missing", async () => {
 		mocks.env.ORDER_LOOKUP_SECRET = undefined;

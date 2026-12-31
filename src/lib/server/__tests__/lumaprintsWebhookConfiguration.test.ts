@@ -48,16 +48,14 @@ it("captures only the exact non-secret identity and dedicated webhook credential
 	expect(Object.isFrozen(resolved.connection)).toBe(true);
 });
 
-it.each([
-	"",
-	"lp_unknown_one",
-	"bad-reference",
-	`lp_${"x".repeat(81)}`,
-])("refuses an invalid or unknown reference %s without central fallback", (reference) => {
-	expect(() => resolveLumaPrintsWebhookConfiguration(reference)).toThrow(
-		"configuration is unavailable",
-	);
-});
+it.each(["", "lp_unknown_one", "bad-reference", `lp_${"x".repeat(81)}`])(
+	"refuses an invalid or unknown reference %s without central fallback",
+	(reference) => {
+		expect(() => resolveLumaPrintsWebhookConfiguration(reference)).toThrow(
+			"configuration is unavailable",
+		);
+	},
+);
 
 it.each([
 	["USERNAME", undefined],
@@ -82,19 +80,22 @@ it.each([
 	["LUMAPRINTS_CONNECTION_TWO", "PASSWORD", "PASSWORD_PREVIOUS"],
 	["LUMAPRINTS_CONNECTION_TWO", "PASSWORD_PREVIOUS", "PASSWORD"],
 	["LUMAPRINTS_CONNECTION_TWO", "PASSWORD_PREVIOUS", "PASSWORD_PREVIOUS"],
-])("rejects shared authentication with %s including rotation overlap (%s/%s)", (prefix, own, theirs) => {
-	privateEnv[`${prefix}_WEBHOOK_USERNAME`] = "one";
-	privateEnv[`${prefix}_WEBHOOK_${theirs}`] =
-		privateEnv[`LUMAPRINTS_CONNECTION_ONE_WEBHOOK_${own}`];
-	expect(() => resolveLumaPrintsWebhookConfiguration(connection.connectionRef)).toThrow(
-		"configuration is unavailable",
-	);
-	expect(() =>
-		resolveLumaPrintsWebhookConfiguration(
-			prefix === "LUMAPRINTS" ? undefined : other.connectionRef,
-		),
-	).toThrow("configuration is unavailable");
-});
+])(
+	"rejects shared authentication with %s including rotation overlap (%s/%s)",
+	(prefix, own, theirs) => {
+		privateEnv[`${prefix}_WEBHOOK_USERNAME`] = "one";
+		privateEnv[`${prefix}_WEBHOOK_${theirs}`] =
+			privateEnv[`LUMAPRINTS_CONNECTION_ONE_WEBHOOK_${own}`];
+		expect(() => resolveLumaPrintsWebhookConfiguration(connection.connectionRef)).toThrow(
+			"configuration is unavailable",
+		);
+		expect(() =>
+			resolveLumaPrintsWebhookConfiguration(
+				prefix === "LUMAPRINTS" ? undefined : other.connectionRef,
+			),
+		).toThrow("configuration is unavailable");
+	},
+);
 
 it("allows a shared username with distinct passwords and tolerates another connection's absent secrets", () => {
 	privateEnv.LUMAPRINTS_CONNECTION_TWO_WEBHOOK_USERNAME = "one";

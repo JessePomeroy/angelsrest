@@ -215,18 +215,21 @@ describe("buildConvexOrderCreatePayload", () => {
 			},
 		},
 		{ protocol: "existing-order" },
-	] satisfies CheckoutSnapshotInput[])("leaves $protocol fulfillment to the durable snapshot instead of isDigital metadata", (checkoutSnapshotInput) => {
-		const payload = buildConvexOrderCreatePayload({
-			session: makeSession({ metadata: { isDigital: "true" } }),
-			shippingDetails: null,
-			lineItems: [makeLineItem()],
-			siteUrl: "angelsrest.online",
-			webhookSecret: "secret",
-			checkoutSnapshotInput,
-		});
+	] satisfies CheckoutSnapshotInput[])(
+		"leaves $protocol fulfillment to the durable snapshot instead of isDigital metadata",
+		(checkoutSnapshotInput) => {
+			const payload = buildConvexOrderCreatePayload({
+				session: makeSession({ metadata: { isDigital: "true" } }),
+				shippingDetails: null,
+				lineItems: [makeLineItem()],
+				siteUrl: "angelsrest.online",
+				webhookSecret: "secret",
+				checkoutSnapshotInput,
+			});
 
-		expect(payload.fulfillmentType).toBe("self");
-	});
+			expect(payload.fulfillmentType).toBe("self");
+		},
+	);
 
 	it("persists connected-account routing for delayed Stripe fee reads", () => {
 		const payload = buildConvexOrderCreatePayload({

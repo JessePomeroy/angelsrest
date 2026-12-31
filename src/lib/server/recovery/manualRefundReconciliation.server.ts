@@ -25,9 +25,7 @@ import type { CommerceWebhookRole } from "$lib/server/stripeWebhook";
 import { getWebhookSecret } from "$lib/server/webhookSecret";
 
 type ManualRefundEvent =
-	| Stripe.RefundCreatedEvent
-	| Stripe.RefundUpdatedEvent
-	| Stripe.RefundFailedEvent;
+	Stripe.RefundCreatedEvent | Stripe.RefundUpdatedEvent | Stripe.RefundFailedEvent;
 
 type AutomatedRefundStatus = "pending" | "requires_action" | "succeeded" | "failed" | "canceled";
 const REFUND_AUTOMATION_TAG = "fulfillment_recovery_v1";

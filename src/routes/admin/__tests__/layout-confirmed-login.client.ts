@@ -224,30 +224,30 @@ describe("admin opened with a login the server has confirmed", () => {
 		expect(sockets.at(-1)?.logins.at(-1)).toMatch(/browser-1$/);
 	});
 
-	it.each([
-		"an opened admin",
-		"someone who just signed in",
-	])("does not sign in again when a later check brings a newer one, for %s", async (who) => {
-		const token = makeToken("server");
-		const signedInJustNow = who === "someone who just signed in";
-		const harness = await open(
-			signedInJustNow ? undefined : token,
-			signedInJustNow ? { status: "unauthenticated" } : authorized,
-		);
-		if (signedInJustNow) harness.setServerSession(authorized, token);
-		await vi.advanceTimersByTimeAsync(50);
-		sockets[0].accept(1);
-		const field = pageField();
-		expect(field).not.toBeNull();
-		expect(sockets[0].logins).toEqual([token]);
+	it.each(["an opened admin", "someone who just signed in"])(
+		"does not sign in again when a later check brings a newer one, for %s",
+		async (who) => {
+			const token = makeToken("server");
+			const signedInJustNow = who === "someone who just signed in";
+			const harness = await open(
+				signedInJustNow ? undefined : token,
+				signedInJustNow ? { status: "unauthenticated" } : authorized,
+			);
+			if (signedInJustNow) harness.setServerSession(authorized, token);
+			await vi.advanceTimersByTimeAsync(50);
+			sockets[0].accept(1);
+			const field = pageField();
+			expect(field).not.toBeNull();
+			expect(sockets[0].logins).toEqual([token]);
 
-		harness.setServerSession({ ...authorized }, makeToken("newer"));
-		await vi.advanceTimersByTimeAsync(1000);
-		expect(sockets).toHaveLength(1);
-		expect(sockets[0].logins).toEqual([token]);
-		expect(asked.token).toBe(0);
-		expect(pageField()).toBe(field);
-	});
+			harness.setServerSession({ ...authorized }, makeToken("newer"));
+			await vi.advanceTimersByTimeAsync(1000);
+			expect(sockets).toHaveLength(1);
+			expect(sockets[0].logins).toEqual([token]);
+			expect(asked.token).toBe(0);
+			expect(pageField()).toBe(field);
+		},
+	);
 
 	it("shows the sign-in form as soon as the browser hears the session is over", async () => {
 		const answer = Promise.withResolvers<Response>();

@@ -28,18 +28,15 @@ function response(headers: Record<string, string> = {}, status = 200) {
 }
 
 describe("public HTML CDN cache", () => {
-	it.each([
-		"/",
-		"/gallery",
-		"/gallery/[slug]",
-		"/blog",
-		"/blog/[slug]",
-	])("caches the reviewed public route %s for at most a minute", (route) => {
-		const result = response();
-		applyPublicPageCache(event(route), result);
-		expect(result.headers.get("Vercel-CDN-Cache-Control")).toBe("public, s-maxage=60");
-		expect(result.headers.get("Cache-Control")).toBe("public, max-age=0, must-revalidate");
-	});
+	it.each(["/", "/gallery", "/gallery/[slug]", "/blog", "/blog/[slug]"])(
+		"caches the reviewed public route %s for at most a minute",
+		(route) => {
+			const result = response();
+			applyPublicPageCache(event(route), result);
+			expect(result.headers.get("Vercel-CDN-Cache-Control")).toBe("public, s-maxage=60");
+			expect(result.headers.get("Cache-Control")).toBe("public, max-age=0, must-revalidate");
+		},
+	);
 	it.each([
 		"/shop",
 		"/shop/[slug]",
@@ -107,14 +104,12 @@ describe("public page data reuse", () => {
 		return result.headers.get("cache-control");
 	}
 
-	it.each([
-		"/gallery",
-		"/gallery/[slug]",
-		"/blog",
-		"/blog/[slug]",
-	])("lets only the visitor's browser reuse %s data, for at most a minute", async (route) => {
-		expect(await cacheControl(dataEvent(route))).toBe("private, max-age=60");
-	});
+	it.each(["/gallery", "/gallery/[slug]", "/blog", "/blog/[slug]"])(
+		"lets only the visitor's browser reuse %s data, for at most a minute",
+		async (route) => {
+			expect(await cacheControl(dataEvent(route))).toBe("private, max-age=60");
+		},
+	);
 	it.each([
 		"/shop",
 		"/shop/[slug]",

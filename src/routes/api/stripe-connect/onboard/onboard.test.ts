@@ -60,38 +60,33 @@ describe("Stripe onboarding request boundary", () => {
 		expect(mocks.create).not.toHaveBeenCalled();
 	});
 
-	it.each([
-		"",
-		"false",
-		"TRUE",
-	])("does not contact providers when onboarding is disabled (%s)", async (value) => {
-		mocks.env.STRIPE_CONNECT_ONBOARDING_ENABLED = value;
-		expect((await call('{"siteUrl":"client.example"}')).status).toBe(503);
-		expect(mocks.query).not.toHaveBeenCalled();
-		expect(mocks.create).not.toHaveBeenCalled();
-	});
+	it.each(["", "false", "TRUE"])(
+		"does not contact providers when onboarding is disabled (%s)",
+		async (value) => {
+			mocks.env.STRIPE_CONNECT_ONBOARDING_ENABLED = value;
+			expect((await call('{"siteUrl":"client.example"}')).status).toBe(503);
+			expect(mocks.query).not.toHaveBeenCalled();
+			expect(mocks.create).not.toHaveBeenCalled();
+		},
+	);
 
-	it.each([
-		"",
-		"null",
-		"https://attacker.example",
-	])("rejects a missing or foreign origin before provider work (%s)", async (origin) => {
-		expect((await call('{"siteUrl":"client.example"}', origin)).status).toBe(403);
-		expect(mocks.query).not.toHaveBeenCalled();
-		expect(mocks.create).not.toHaveBeenCalled();
-	});
+	it.each(["", "null", "https://attacker.example"])(
+		"rejects a missing or foreign origin before provider work (%s)",
+		async (origin) => {
+			expect((await call('{"siteUrl":"client.example"}', origin)).status).toBe(403);
+			expect(mocks.query).not.toHaveBeenCalled();
+			expect(mocks.create).not.toHaveBeenCalled();
+		},
+	);
 
-	it.each([
-		"{",
-		"null",
-		"[]",
-		"{}",
-		'{"siteUrl":17}',
-	])("rejects malformed input before client/provider access: %s", async (body) => {
-		expect((await call(body)).status).toBe(400);
-		expect(mocks.query).not.toHaveBeenCalled();
-		expect(mocks.create).not.toHaveBeenCalled();
-	});
+	it.each(["{", "null", "[]", "{}", '{"siteUrl":17}'])(
+		"rejects malformed input before client/provider access: %s",
+		async (body) => {
+			expect((await call(body)).status).toBe(400);
+			expect(mocks.query).not.toHaveBeenCalled();
+			expect(mocks.create).not.toHaveBeenCalled();
+		},
+	);
 
 	it("persists through hub-authorized mutations and keeps the link response private", async () => {
 		const platformAccountId = "acct_platform1234567890";

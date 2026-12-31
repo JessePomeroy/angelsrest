@@ -84,18 +84,16 @@ describe("published Blog", () => {
 		expect(read.listPublished).toHaveBeenCalledWith(2, expect.any(AbortSignal));
 	});
 
-	it.each([
-		0,
-		-1,
-		1.5,
-		Number.MAX_SAFE_INTEGER,
-	])("rejects page %s before reading content", async (pageNumber) => {
-		const read = reader();
-		await expect(
-			createBlogContentProvider({ createReader: () => read }).loadIndex(pageNumber),
-		).rejects.toMatchObject({ status: 404 });
-		expect(read.listPublished).not.toHaveBeenCalled();
-	});
+	it.each([0, -1, 1.5, Number.MAX_SAFE_INTEGER])(
+		"rejects page %s before reading content",
+		async (pageNumber) => {
+			const read = reader();
+			await expect(
+				createBlogContentProvider({ createReader: () => read }).loadIndex(pageNumber),
+			).rejects.toMatchObject({ status: 404 });
+			expect(read.listPublished).not.toHaveBeenCalled();
+		},
+	);
 
 	it("returns 404 for a page beyond the archive", async () => {
 		const read = reader();
@@ -262,31 +260,28 @@ describe("published Blog", () => {
 		expect(read.resolvePublishedSlug).toHaveBeenCalledWith("quiet-light", expect.any(AbortSignal));
 	});
 
-	it.each([
-		"",
-		"../private",
-		"UPPERCASE",
-		"two words",
-	])("rejects invalid slug %j before contacting the backend", async (slug) => {
-		const read = reader();
-		await expect(
-			createBlogContentProvider({ createReader: () => read }).loadPost(slug),
-		).rejects.toMatchObject({ status: 404 });
-		expect(read.getPublishedBySlug).not.toHaveBeenCalled();
-		expect(read.resolvePublishedSlug).not.toHaveBeenCalled();
-	});
+	it.each(["", "../private", "UPPERCASE", "two words"])(
+		"rejects invalid slug %j before contacting the backend",
+		async (slug) => {
+			const read = reader();
+			await expect(
+				createBlogContentProvider({ createReader: () => read }).loadPost(slug),
+			).rejects.toMatchObject({ status: 404 });
+			expect(read.getPublishedBySlug).not.toHaveBeenCalled();
+			expect(read.resolvePublishedSlug).not.toHaveBeenCalled();
+		},
+	);
 
-	it.each([
-		"listPublished",
-		"getPublishedBySlug",
-		"resolvePublishedSlug",
-	] as const)("normalizes a failed %s read to unavailable", async (method) => {
-		const read = reader();
-		if (method === "resolvePublishedSlug") read.getPublishedBySlug.mockResolvedValue(null);
-		read[method].mockRejectedValue(new Error("Backend unavailable"));
-		const content = createBlogContentProvider({ createReader: () => read });
-		await expect(
-			method === "listPublished" ? content.loadIndex() : content.loadPost("quiet-light"),
-		).rejects.toMatchObject({ status: 503 });
-	});
+	it.each(["listPublished", "getPublishedBySlug", "resolvePublishedSlug"] as const)(
+		"normalizes a failed %s read to unavailable",
+		async (method) => {
+			const read = reader();
+			if (method === "resolvePublishedSlug") read.getPublishedBySlug.mockResolvedValue(null);
+			read[method].mockRejectedValue(new Error("Backend unavailable"));
+			const content = createBlogContentProvider({ createReader: () => read });
+			await expect(
+				method === "listPublished" ? content.loadIndex() : content.loadPost("quiet-light"),
+			).rejects.toMatchObject({ status: 503 });
+		},
+	);
 });

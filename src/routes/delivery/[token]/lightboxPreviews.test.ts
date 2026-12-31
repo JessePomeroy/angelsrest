@@ -113,18 +113,17 @@ test.each([
 	expect(requested().every((url) => url === "released")).toBe(true);
 });
 
-test.each([
-	{ saveData: true },
-	{ effectiveType: "2g" },
-	{ effectiveType: "slow-2g" },
-])("nothing is preloaded on a connection reporting %o, but seen photos are still held", (connection) => {
-	device({ connection });
-	const previews = createLightboxPreviews();
-	previews.show("a", "b");
-	previews.loaded();
-	newest().finish();
-	expect(requested()).toEqual(["a"]);
-});
+test.each([{ saveData: true }, { effectiveType: "2g" }, { effectiveType: "slow-2g" }])(
+	"nothing is preloaded on a connection reporting %o, but seen photos are still held",
+	(connection) => {
+		device({ connection });
+		const previews = createLightboxPreviews();
+		previews.show("a", "b");
+		previews.loaded();
+		newest().finish();
+		expect(requested()).toEqual(["a"]);
+	},
+);
 
 test("a failed preload is forgotten, and allows one retry only if the lightbox was sharing it", () => {
 	const previews = createLightboxPreviews();

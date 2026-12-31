@@ -49,22 +49,25 @@ describe("structured logging", () => {
 		[undefined, "log", "info"],
 		["warn", "warn", "warning"],
 		["error", "error", "info"],
-	] as const)("routes %s without an exception to %s and a breadcrumb", (level, method, breadcrumbLevel) => {
-		logStructured({ event: "noop", level });
-		expect(console[method]).toHaveBeenCalledOnce();
-		for (const other of ["log", "warn", "error"] as const) {
-			if (other !== method) expect(console[other]).not.toHaveBeenCalled();
-		}
-		const payload = JSON.parse(vi.mocked(console[method]).mock.calls[0][0]);
-		expect(payload).toEqual({ ts: expect.any(String), level: level ?? "info", event: "noop" });
-		expect(reporting.addReportBreadcrumb).toHaveBeenCalledExactlyOnceWith({
-			category: "app",
-			message: "noop",
-			level: breadcrumbLevel,
-			data: payload,
-		});
-		expect(reporting.reportError).not.toHaveBeenCalled();
-	});
+	] as const)(
+		"routes %s without an exception to %s and a breadcrumb",
+		(level, method, breadcrumbLevel) => {
+			logStructured({ event: "noop", level });
+			expect(console[method]).toHaveBeenCalledOnce();
+			for (const other of ["log", "warn", "error"] as const) {
+				if (other !== method) expect(console[other]).not.toHaveBeenCalled();
+			}
+			const payload = JSON.parse(vi.mocked(console[method]).mock.calls[0][0]);
+			expect(payload).toEqual({ ts: expect.any(String), level: level ?? "info", event: "noop" });
+			expect(reporting.addReportBreadcrumb).toHaveBeenCalledExactlyOnceWith({
+				category: "app",
+				message: "noop",
+				level: breadcrumbLevel,
+				data: payload,
+			});
+			expect(reporting.reportError).not.toHaveBeenCalled();
+		},
+	);
 
 	it("forwards exceptions and contextual tags without a breadcrumb", () => {
 		const error = new Error("kapow");

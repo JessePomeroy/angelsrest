@@ -33,15 +33,14 @@ describe("private capability path privacy", () => {
 		expect(redactPrivateCapabilityPaths(`${prefix}capabilities`)).toBe(`${prefix}capabilities`);
 	});
 
-	it.each([
-		"/portal/bearer-token",
-		"/portal/bearer-token/",
-		"/delivery/gallery-token",
-	])("drops analytics for %s", (pathname) => {
-		const event = { type: "pageview", url: `https://angelsrest.online${pathname}` };
-		expect(isPrivateCapabilityPagePath(pathname)).toBe(true);
-		expect(filterPrivateCapabilityAnalytics(event)).toBeNull();
-	});
+	it.each(["/portal/bearer-token", "/portal/bearer-token/", "/delivery/gallery-token"])(
+		"drops analytics for %s",
+		(pathname) => {
+			const event = { type: "pageview", url: `https://angelsrest.online${pathname}` };
+			expect(isPrivateCapabilityPagePath(pathname)).toBe(true);
+			expect(filterPrivateCapabilityAnalytics(event)).toBeNull();
+		},
+	);
 
 	it("preserves ordinary analytics events", () => {
 		const event = { type: "pageview", url: "https://angelsrest.online/shop" };
@@ -79,16 +78,16 @@ describe("private capability path privacy", () => {
 		expect(headers.get("Cache-Control")).toBe("public, max-age=300");
 	});
 
-	it.each([
-		"/portal/stripe/client.example",
-		"/portal/refunds/client.example",
-	])("keeps authenticated form origins without caching or indexing %s", (pathname) => {
-		const headers = new Headers();
-		applyCapabilityResponsePrivacy(headers, pathname);
-		expect(headers.get("Referrer-Policy")).toBe("same-origin");
-		expect(headers.get("X-Robots-Tag")).toBe("noindex, nofollow, noarchive");
-		expect(headers.get("Cache-Control")).toBe("private, no-store");
-	});
+	it.each(["/portal/stripe/client.example", "/portal/refunds/client.example"])(
+		"keeps authenticated form origins without caching or indexing %s",
+		(pathname) => {
+			const headers = new Headers();
+			applyCapabilityResponsePrivacy(headers, pathname);
+			expect(headers.get("Referrer-Policy")).toBe("same-origin");
+			expect(headers.get("X-Robots-Tag")).toBe("noindex, nofollow, noarchive");
+			expect(headers.get("Cache-Control")).toBe("private, no-store");
+		},
+	);
 
 	it("redacts direct request URLs and transaction fields while retaining route labels", () => {
 		const event = {

@@ -552,32 +552,35 @@ describe("processStripeWebhookEvent", () => {
 	it.each([
 		["failed", "refund.failed"],
 		["canceled", "refund.updated"],
-	] as const)("reconciles signed automated %s evidence to operator-only alerting", async (status, eventType) => {
-		stripe.checkout.sessions.list.mockResolvedValue({
-			data: [manualRefundSession({ metadata: { commerceTenantSiteUrl: "angelsrest.online" } })],
-			has_more: false,
-		});
-		automatedRefundReconciliationResult = {
-			kind: "refund_failed",
-			orderId: "order-123",
-			orderNumber: "ORD-001",
-			customerEmail: "buyer@example.com",
-			total: 1500,
-			errorSummary: "Provider rejected fulfillment",
-			stripeRefundId: "re_automated1234567890",
-			refundStatus: status,
-		};
-		const { processStripeWebhookEvent } = await import("../orderIntake");
-		await processStripeWebhookEvent(automatedRefundEvent(status, eventType), adapters());
+	] as const)(
+		"reconciles signed automated %s evidence to operator-only alerting",
+		async (status, eventType) => {
+			stripe.checkout.sessions.list.mockResolvedValue({
+				data: [manualRefundSession({ metadata: { commerceTenantSiteUrl: "angelsrest.online" } })],
+				has_more: false,
+			});
+			automatedRefundReconciliationResult = {
+				kind: "refund_failed",
+				orderId: "order-123",
+				orderNumber: "ORD-001",
+				customerEmail: "buyer@example.com",
+				total: 1500,
+				errorSummary: "Provider rejected fulfillment",
+				stripeRefundId: "re_automated1234567890",
+				refundStatus: status,
+			};
+			const { processStripeWebhookEvent } = await import("../orderIntake");
+			await processStripeWebhookEvent(automatedRefundEvent(status, eventType), adapters());
 
-		expect(mockSendAutomatedRefundFailureAlert).toHaveBeenCalledOnce();
-		expect(mockSendFulfillmentFailureAlert).not.toHaveBeenCalled();
-		expect(mockSendCustomerFulfillmentFailure).not.toHaveBeenCalled();
-		expect(convex.mutation).toHaveBeenCalledWith(
-			"orders.claimFulfillmentFailureNotificationV2",
-			expect.objectContaining({ audience: "refund_failure" }),
-		);
-	});
+			expect(mockSendAutomatedRefundFailureAlert).toHaveBeenCalledOnce();
+			expect(mockSendFulfillmentFailureAlert).not.toHaveBeenCalled();
+			expect(mockSendCustomerFulfillmentFailure).not.toHaveBeenCalled();
+			expect(convex.mutation).toHaveBeenCalledWith(
+				"orders.claimFulfillmentFailureNotificationV2",
+				expect.objectContaining({ audience: "refund_failure" }),
+			);
+		},
+	);
 
 	it("reconciles signed automated attention to one operator-only leased alert", async () => {
 		stripe.checkout.sessions.list.mockResolvedValue({
@@ -625,16 +628,16 @@ describe("processStripeWebhookEvent", () => {
 		expect(convex.mutation).not.toHaveBeenCalled();
 	});
 
-	it.each([
-		"refund.failed",
-		"charge.refunded",
-	])("keeps %s as a no-write event", async (eventType) => {
-		const { processStripeWebhookEvent } = await import("../orderIntake");
-		await processStripeWebhookEvent(makeStripeEvent(eventType, {}), adapters());
-		expect(stripe.checkout.sessions.list).not.toHaveBeenCalled();
-		expect(convex.mutation).not.toHaveBeenCalled();
-		expect(mockSendFailureAlert).not.toHaveBeenCalled();
-	});
+	it.each(["refund.failed", "charge.refunded"])(
+		"keeps %s as a no-write event",
+		async (eventType) => {
+			const { processStripeWebhookEvent } = await import("../orderIntake");
+			await processStripeWebhookEvent(makeStripeEvent(eventType, {}), adapters());
+			expect(stripe.checkout.sessions.list).not.toHaveBeenCalled();
+			expect(convex.mutation).not.toHaveBeenCalled();
+			expect(mockSendFailureAlert).not.toHaveBeenCalled();
+		},
+	);
 
 	it("acknowledges a durably queued print without doing image work inside the webhook", async () => {
 		const session = makeCheckoutSession();
@@ -1423,29 +1426,27 @@ describe("processStripeWebhookEvent", () => {
 		expect(createLumaPrintsOrder).not.toHaveBeenCalled();
 	});
 
-	it.each([
-		undefined,
-		"",
-		"handle-v1",
-		"HANDLE-V2",
-	])("keeps current checkout behavior while checking retired sessions when mode is %s", async (mode) => {
-		mockPrivateEnv.CHECKOUT_SNAPSHOT_MODE = mode;
-		const session = makeCheckoutSession({ metadata: {} });
-		stripe.checkout.sessions.retrieve.mockResolvedValue({
-			...session,
-			line_items: { data: [] },
-		});
-		const { processStripeWebhookEvent } = await import("../orderIntake");
-		await processStripeWebhookEvent(
-			makeStripeEvent("checkout.session.completed", session),
-			adapters(),
-		);
-		expect(convex.query).toHaveBeenCalledWith("orders.resolveCheckoutRouting", {
-			stripeSessionId: session.id,
-			webhookSecret: "test-webhook-secret",
-		});
-		expect(stripe.checkout.sessions.listLineItems).not.toHaveBeenCalled();
-	});
+	it.each([undefined, "", "handle-v1", "HANDLE-V2"])(
+		"keeps current checkout behavior while checking retired sessions when mode is %s",
+		async (mode) => {
+			mockPrivateEnv.CHECKOUT_SNAPSHOT_MODE = mode;
+			const session = makeCheckoutSession({ metadata: {} });
+			stripe.checkout.sessions.retrieve.mockResolvedValue({
+				...session,
+				line_items: { data: [] },
+			});
+			const { processStripeWebhookEvent } = await import("../orderIntake");
+			await processStripeWebhookEvent(
+				makeStripeEvent("checkout.session.completed", session),
+				adapters(),
+			);
+			expect(convex.query).toHaveBeenCalledWith("orders.resolveCheckoutRouting", {
+				stripeSessionId: session.id,
+				webhookSecret: "test-webhook-secret",
+			});
+			expect(stripe.checkout.sessions.listLineItems).not.toHaveBeenCalled();
+		},
+	);
 
 	it("consumes a marked handle and fulfills from its stored snapshot when webhook mode is absent", async () => {
 		const session = makeCheckoutSession({
@@ -1639,42 +1640,45 @@ describe("processStripeWebhookEvent", () => {
 		expect(mockSendFailureAlert).not.toHaveBeenCalled();
 	});
 
-	it.each([
-		"retrieve",
-		"line items",
-	] as const)("keeps a marked first-delivery %s failure before notification effects", async (failurePoint) => {
-		const session = makeCheckoutSession({
-			metadata: {
-				checkoutSnapshotVersion: "2",
-				checkoutSnapshotHandle: snapshotHandle,
-				commerceTenantSiteUrl: "angelsrest.online",
-			},
-		});
-		convex.query.mockResolvedValue({
-			source: "reservation",
-			siteUrl: "angelsrest.online",
-			stripeConnectedAccountId: undefined,
-		});
-		if (failurePoint === "retrieve") {
-			stripe.checkout.sessions.retrieve.mockRejectedValue(new Error("Stripe unavailable"));
-		} else {
-			stripe.checkout.sessions.retrieve.mockResolvedValue(session);
-			stripe.checkout.sessions.listLineItems.mockRejectedValue(new Error("Stripe unavailable"));
-		}
+	it.each(["retrieve", "line items"] as const)(
+		"keeps a marked first-delivery %s failure before notification effects",
+		async (failurePoint) => {
+			const session = makeCheckoutSession({
+				metadata: {
+					checkoutSnapshotVersion: "2",
+					checkoutSnapshotHandle: snapshotHandle,
+					commerceTenantSiteUrl: "angelsrest.online",
+				},
+			});
+			convex.query.mockResolvedValue({
+				source: "reservation",
+				siteUrl: "angelsrest.online",
+				stripeConnectedAccountId: undefined,
+			});
+			if (failurePoint === "retrieve") {
+				stripe.checkout.sessions.retrieve.mockRejectedValue(new Error("Stripe unavailable"));
+			} else {
+				stripe.checkout.sessions.retrieve.mockResolvedValue(session);
+				stripe.checkout.sessions.listLineItems.mockRejectedValue(new Error("Stripe unavailable"));
+			}
 
-		const { processStripeWebhookEvent } = await import("../orderIntake");
-		await expect(
-			processStripeWebhookEvent(makeStripeEvent("checkout.session.completed", session), adapters()),
-		).rejects.toMatchObject({ status: 500 });
+			const { processStripeWebhookEvent } = await import("../orderIntake");
+			await expect(
+				processStripeWebhookEvent(
+					makeStripeEvent("checkout.session.completed", session),
+					adapters(),
+				),
+			).rejects.toMatchObject({ status: 500 });
 
-		expect(convex.mutation).not.toHaveBeenCalled();
-		expect(createLumaPrintsOrder).not.toHaveBeenCalled();
-		expect(stripe.refunds.create).not.toHaveBeenCalled();
-		expect(mockSendCustomerConfirmation).not.toHaveBeenCalled();
-		expect(mockSendAdminNotification).not.toHaveBeenCalled();
-		expect(mockSendCustomerFulfillmentFailure).not.toHaveBeenCalled();
-		expect(mockSendFailureAlert).not.toHaveBeenCalled();
-	});
+			expect(convex.mutation).not.toHaveBeenCalled();
+			expect(createLumaPrintsOrder).not.toHaveBeenCalled();
+			expect(stripe.refunds.create).not.toHaveBeenCalled();
+			expect(mockSendCustomerConfirmation).not.toHaveBeenCalled();
+			expect(mockSendAdminNotification).not.toHaveBeenCalled();
+			expect(mockSendCustomerFulfillmentFailure).not.toHaveBeenCalled();
+			expect(mockSendFailureAlert).not.toHaveBeenCalled();
+		},
+	);
 
 	it.each([
 		["unmarked mode-enabled", "retrieve"],
@@ -1897,29 +1901,32 @@ describe("processStripeWebhookEvent", () => {
 	it.each([
 		["account", { account: " acct_1234567890TenantB " }, handleMetadata()],
 		["tenant", {}, handleMetadata({ commerceTenantSiteUrl: "other.example" })],
-	] as const)("fails a %s routing mismatch before side effects", async (_label, eventOverrides, metadata) => {
-		mockPrivateEnv.CHECKOUT_SNAPSHOT_MODE = "handle-v2";
-		const session = makeCheckoutSession({ metadata });
-		convex.query.mockRejectedValue(new Error("Checkout routing facts conflict"));
-		const { processStripeWebhookEvent } = await import("../orderIntake");
-		await expect(
-			processStripeWebhookEvent(
-				makeStripeEvent("checkout.session.completed", session, eventOverrides),
-				adapters(),
-			),
-		).rejects.toMatchObject({ status: 500 });
-		if (_label === "account") {
-			expect(convex.query).toHaveBeenCalledWith(
-				"orders.resolveCheckoutRouting",
-				expect.objectContaining({ stripeConnectedAccountId: "acct_1234567890TenantB" }),
-			);
-		}
-		expect(convex.mutation).not.toHaveBeenCalled();
-		expect(stripe.checkout.sessions.listLineItems).not.toHaveBeenCalled();
-		expect(createLumaPrintsOrder).not.toHaveBeenCalled();
-		expect(stripe.refunds.create).not.toHaveBeenCalled();
-		expect(mockSendFailureAlert).not.toHaveBeenCalled();
-	});
+	] as const)(
+		"fails a %s routing mismatch before side effects",
+		async (_label, eventOverrides, metadata) => {
+			mockPrivateEnv.CHECKOUT_SNAPSHOT_MODE = "handle-v2";
+			const session = makeCheckoutSession({ metadata });
+			convex.query.mockRejectedValue(new Error("Checkout routing facts conflict"));
+			const { processStripeWebhookEvent } = await import("../orderIntake");
+			await expect(
+				processStripeWebhookEvent(
+					makeStripeEvent("checkout.session.completed", session, eventOverrides),
+					adapters(),
+				),
+			).rejects.toMatchObject({ status: 500 });
+			if (_label === "account") {
+				expect(convex.query).toHaveBeenCalledWith(
+					"orders.resolveCheckoutRouting",
+					expect.objectContaining({ stripeConnectedAccountId: "acct_1234567890TenantB" }),
+				);
+			}
+			expect(convex.mutation).not.toHaveBeenCalled();
+			expect(stripe.checkout.sessions.listLineItems).not.toHaveBeenCalled();
+			expect(createLumaPrintsOrder).not.toHaveBeenCalled();
+			expect(stripe.refunds.create).not.toHaveBeenCalled();
+			expect(mockSendFailureAlert).not.toHaveBeenCalled();
+		},
+	);
 
 	it("fails routing and marked count mismatches without provider, refund, or notification", async () => {
 		mockPrivateEnv.CHECKOUT_SNAPSHOT_MODE = "handle-v2";
@@ -1969,40 +1976,40 @@ describe("processStripeWebhookEvent", () => {
 		expect(mockSendCustomerConfirmation).not.toHaveBeenCalled();
 	});
 
-	it.each([
-		undefined,
-		"handle-v2",
-	])("keeps invoice settlement on the historical bypass when mode is %s", async (mode) => {
-		mockPrivateEnv.CHECKOUT_SNAPSHOT_MODE = mode;
-		const session = makeCheckoutSession({
-			metadata: {
-				type: "invoice_payment",
-				checkoutSnapshotVersion: "broken",
-				invoiceId: "invoice-123",
-				siteUrl: "angelsrest.online",
-			},
-		});
-		const { processStripeWebhookEvent } = await import("../orderIntake");
-		await processStripeWebhookEvent(
-			makeStripeEvent("checkout.session.completed", session),
-			adapters(),
-		);
-		expect(convex.query).not.toHaveBeenCalledWith(
-			"orders.resolveCheckoutRouting",
-			expect.anything(),
-		);
-		expect(stripe.checkout.sessions.retrieve).not.toHaveBeenCalled();
-		expect(stripe.checkout.sessions.listLineItems).not.toHaveBeenCalled();
-		expect(convex.mutation).toHaveBeenCalledTimes(1);
-		expect(convex.mutation).toHaveBeenCalledWith(
-			"invoices.markPaid",
-			expect.objectContaining({ invoiceId: "invoice-123" }),
-		);
-		expect(createLumaPrintsOrder).not.toHaveBeenCalled();
-		expect(stripe.refunds.create).not.toHaveBeenCalled();
-		expect(mockSendCustomerConfirmation).not.toHaveBeenCalled();
-		expect(mockSendAdminNotification).not.toHaveBeenCalled();
-	});
+	it.each([undefined, "handle-v2"])(
+		"keeps invoice settlement on the historical bypass when mode is %s",
+		async (mode) => {
+			mockPrivateEnv.CHECKOUT_SNAPSHOT_MODE = mode;
+			const session = makeCheckoutSession({
+				metadata: {
+					type: "invoice_payment",
+					checkoutSnapshotVersion: "broken",
+					invoiceId: "invoice-123",
+					siteUrl: "angelsrest.online",
+				},
+			});
+			const { processStripeWebhookEvent } = await import("../orderIntake");
+			await processStripeWebhookEvent(
+				makeStripeEvent("checkout.session.completed", session),
+				adapters(),
+			);
+			expect(convex.query).not.toHaveBeenCalledWith(
+				"orders.resolveCheckoutRouting",
+				expect.anything(),
+			);
+			expect(stripe.checkout.sessions.retrieve).not.toHaveBeenCalled();
+			expect(stripe.checkout.sessions.listLineItems).not.toHaveBeenCalled();
+			expect(convex.mutation).toHaveBeenCalledTimes(1);
+			expect(convex.mutation).toHaveBeenCalledWith(
+				"invoices.markPaid",
+				expect.objectContaining({ invoiceId: "invoice-123" }),
+			);
+			expect(createLumaPrintsOrder).not.toHaveBeenCalled();
+			expect(stripe.refunds.create).not.toHaveBeenCalled();
+			expect(mockSendCustomerConfirmation).not.toHaveBeenCalled();
+			expect(mockSendAdminNotification).not.toHaveBeenCalled();
+		},
+	);
 
 	it("keeps provider unavailability after order creation retryable", async () => {
 		const session = makeCheckoutSession();
@@ -2242,44 +2249,44 @@ describe("processStripeWebhookEvent", () => {
 		});
 	});
 
-	it.each([
-		"sequential",
-		"concurrent",
-	] as const)("claims a repeated payment-failure email once for %s delivery", async (delivery) => {
-		paymentFailureClaimResults = [true, false];
-		const paymentIntent = {
-			id: "pi_repeated",
-			receipt_email: "jane@example.com",
-			last_payment_error: { message: "card declined" },
-			metadata: { commerceTenantSiteUrl: "angelsrest.online" },
-		} as unknown as Stripe.PaymentIntent;
-		const event = makeStripeEvent("payment_intent.payment_failed", paymentIntent, {
-			id: "evt_repeated123456",
-		});
-		const { processStripeWebhookEvent } = await import("../orderIntake");
+	it.each(["sequential", "concurrent"] as const)(
+		"claims a repeated payment-failure email once for %s delivery",
+		async (delivery) => {
+			paymentFailureClaimResults = [true, false];
+			const paymentIntent = {
+				id: "pi_repeated",
+				receipt_email: "jane@example.com",
+				last_payment_error: { message: "card declined" },
+				metadata: { commerceTenantSiteUrl: "angelsrest.online" },
+			} as unknown as Stripe.PaymentIntent;
+			const event = makeStripeEvent("payment_intent.payment_failed", paymentIntent, {
+				id: "evt_repeated123456",
+			});
+			const { processStripeWebhookEvent } = await import("../orderIntake");
 
-		if (delivery === "concurrent") {
-			await Promise.all([
-				processStripeWebhookEvent(event, adapters()),
-				processStripeWebhookEvent(event, adapters()),
-			]);
-		} else {
-			await processStripeWebhookEvent(event, adapters());
-			await processStripeWebhookEvent(event, adapters());
-		}
+			if (delivery === "concurrent") {
+				await Promise.all([
+					processStripeWebhookEvent(event, adapters()),
+					processStripeWebhookEvent(event, adapters()),
+				]);
+			} else {
+				await processStripeWebhookEvent(event, adapters());
+				await processStripeWebhookEvent(event, adapters());
+			}
 
-		expect(convex.mutation).toHaveBeenCalledTimes(2);
-		expect(mockSendPaymentFailedEmail).toHaveBeenCalledOnce();
-		expect(mockLogStructured).toHaveBeenCalledWith({
-			event: "email.payment_failed.duplicate_ignored",
-			stage: "email_customer",
-			meta: {
-				stripeEventId: "evt_repeated123456",
-				paymentIntentId: "pi_repeated",
-				accountScope: "platform",
-			},
-		});
-	});
+			expect(convex.mutation).toHaveBeenCalledTimes(2);
+			expect(mockSendPaymentFailedEmail).toHaveBeenCalledOnce();
+			expect(mockLogStructured).toHaveBeenCalledWith({
+				event: "email.payment_failed.duplicate_ignored",
+				stage: "email_customer",
+				meta: {
+					stripeEventId: "evt_repeated123456",
+					paymentIntentId: "pi_repeated",
+					accountScope: "platform",
+				},
+			});
+		},
+	);
 
 	it("does not reattempt an email after a claimed send failure", async () => {
 		paymentFailureClaimResults = [true, false];

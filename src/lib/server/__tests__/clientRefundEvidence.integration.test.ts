@@ -278,98 +278,94 @@ async function signedRequest(s: Awaited<ReturnType<typeof setup>>) {
 }
 
 describe("current client refund evidence through the existing webhook consumer", () => {
-	test.each([
-		"busy",
-		"provider_unavailable",
-		"evidence_mismatch",
-	])("requests a signed-webhook retry for %s without a manual-fulfillment alert", async (reason) => {
-		const s = await setup();
-		if (reason === "busy") {
-			await s.t.mutation(api.orders.beginClientRefundObservation, {
-				webhookSecret: env.WEBHOOK_SECRET,
-				claimToken: "123e4567-e89b-42d3-a456-426614174000",
-				stripeEventId: event().id,
-				stripeSessionId: SESSION,
-				stripeConnectedAccountId: ACCOUNT,
-				stripePaymentIntentId: PI,
-				stripeRefundId: REFUND,
+	test.each(["busy", "provider_unavailable", "evidence_mismatch"])(
+		"requests a signed-webhook retry for %s without a manual-fulfillment alert",
+		async (reason) => {
+			const s = await setup();
+			if (reason === "busy") {
+				await s.t.mutation(api.orders.beginClientRefundObservation, {
+					webhookSecret: env.WEBHOOK_SECRET,
+					claimToken: "123e4567-e89b-42d3-a456-426614174000",
+					stripeEventId: event().id,
+					stripeSessionId: SESSION,
+					stripeConnectedAccountId: ACCOUNT,
+					stripePaymentIntentId: PI,
+					stripeRefundId: REFUND,
+				});
+			} else if (reason === "provider_unavailable") {
+				s.readRefund.mockRejectedValue(new Error("Provider temporarily unavailable"));
+			} else s.readCharge.mockResolvedValue({ ...charge(), livemode: true });
+			await expect(signedRequest(s)).rejects.toMatchObject({ status: 500 });
+			expect(runtime.failureAlert).not.toHaveBeenCalled();
+			expect(s.createRefund).not.toHaveBeenCalled();
+			expect(s.createFeeRefund).not.toHaveBeenCalled();
+			expect(runtime.fulfill).not.toHaveBeenCalled();
+			expect(await s.row()).toMatchObject(
+				reason === "busy" ? { state: "checking" } : { state: "attention", issue: reason },
+			);
+		},
+	);
+
+	test.each(["begin", "fail"])(
+		"keeps a %s persistence failure retryable without a misleading fulfillment email",
+		async (phase) => {
+			const s = await setup();
+			vi.mocked(s.convex.mutation).mockImplementation(
+				async (...args: Parameters<ConvexHttpClient["mutation"]>) => {
+					if (getFunctionName(args[0]) === `orders:${phase}ClientRefundObservation`) {
+						throw new Error("Database transport unavailable");
+					}
+					return await s.t.mutation(
+						makeFunctionReference<"mutation">(getFunctionName(args[0])),
+						args[1],
+					);
+				},
+			);
+			if (phase === "fail") s.readRefund.mockRejectedValue(new Error("Provider unavailable"));
+			await expect(signedRequest(s)).rejects.toMatchObject({ status: 500 });
+			expect(runtime.failureAlert).not.toHaveBeenCalled();
+			expect(s.createRefund).not.toHaveBeenCalled();
+			expect(s.createFeeRefund).not.toHaveBeenCalled();
+			if (phase === "begin") expect(await s.row()).toBeNull();
+			else
+				expect(await s.row()).toMatchObject({ state: "checking", claimToken: expect.any(String) });
+		},
+	);
+
+	test.each([undefined, "false", "TRUE", "1"])(
+		"keeps the old consumer when capture is not explicitly enabled: %s",
+		async (value) => {
+			const s = await setup();
+			env.CLIENT_REFUND_EVIDENCE_ENABLED = value;
+			expect(await s.run()).toEqual({ kind: "ignored", reason: "session_amount_mismatch" });
+			expect(s.convex.mutation).not.toHaveBeenCalled();
+			expect(s.readRefund).not.toHaveBeenCalled();
+			s.list.mockClear();
+			expect(await s.run(event("pending"))).toEqual({ kind: "ignored", reason: "not_succeeded" });
+			expect(s.list).not.toHaveBeenCalled();
+		},
+	);
+	test.each([null, {}, { type: "invoice_payment" }, { commerceTenantId: TENANT }])(
+		"cannot downgrade a known financial checkout through omitted or changed Session metadata: %j",
+		async (metadata) => {
+			const s = await setup();
+			s.list.mockResolvedValue(
+				response<Stripe.ApiList<Stripe.Checkout.Session>>({
+					object: "list",
+					data: [{ ...session(), metadata }],
+					has_more: false,
+					url: "/v1/checkout/sessions",
+				}),
+			);
+			await expect(s.run()).rejects.toThrow("does not match");
+			expect(await s.row()).toMatchObject({
+				state: "attention",
+				tenantId: TENANT,
+				issue: "evidence_mismatch",
 			});
-		} else if (reason === "provider_unavailable") {
-			s.readRefund.mockRejectedValue(new Error("Provider temporarily unavailable"));
-		} else s.readCharge.mockResolvedValue({ ...charge(), livemode: true });
-		await expect(signedRequest(s)).rejects.toMatchObject({ status: 500 });
-		expect(runtime.failureAlert).not.toHaveBeenCalled();
-		expect(s.createRefund).not.toHaveBeenCalled();
-		expect(s.createFeeRefund).not.toHaveBeenCalled();
-		expect(runtime.fulfill).not.toHaveBeenCalled();
-		expect(await s.row()).toMatchObject(
-			reason === "busy" ? { state: "checking" } : { state: "attention", issue: reason },
-		);
-	});
-
-	test.each([
-		"begin",
-		"fail",
-	])("keeps a %s persistence failure retryable without a misleading fulfillment email", async (phase) => {
-		const s = await setup();
-		vi.mocked(s.convex.mutation).mockImplementation(
-			async (...args: Parameters<ConvexHttpClient["mutation"]>) => {
-				if (getFunctionName(args[0]) === `orders:${phase}ClientRefundObservation`) {
-					throw new Error("Database transport unavailable");
-				}
-				return await s.t.mutation(
-					makeFunctionReference<"mutation">(getFunctionName(args[0])),
-					args[1],
-				);
-			},
-		);
-		if (phase === "fail") s.readRefund.mockRejectedValue(new Error("Provider unavailable"));
-		await expect(signedRequest(s)).rejects.toMatchObject({ status: 500 });
-		expect(runtime.failureAlert).not.toHaveBeenCalled();
-		expect(s.createRefund).not.toHaveBeenCalled();
-		expect(s.createFeeRefund).not.toHaveBeenCalled();
-		if (phase === "begin") expect(await s.row()).toBeNull();
-		else expect(await s.row()).toMatchObject({ state: "checking", claimToken: expect.any(String) });
-	});
-
-	test.each([
-		undefined,
-		"false",
-		"TRUE",
-		"1",
-	])("keeps the old consumer when capture is not explicitly enabled: %s", async (value) => {
-		const s = await setup();
-		env.CLIENT_REFUND_EVIDENCE_ENABLED = value;
-		expect(await s.run()).toEqual({ kind: "ignored", reason: "session_amount_mismatch" });
-		expect(s.convex.mutation).not.toHaveBeenCalled();
-		expect(s.readRefund).not.toHaveBeenCalled();
-		s.list.mockClear();
-		expect(await s.run(event("pending"))).toEqual({ kind: "ignored", reason: "not_succeeded" });
-		expect(s.list).not.toHaveBeenCalled();
-	});
-	test.each([
-		null,
-		{},
-		{ type: "invoice_payment" },
-		{ commerceTenantId: TENANT },
-	])("cannot downgrade a known financial checkout through omitted or changed Session metadata: %j", async (metadata) => {
-		const s = await setup();
-		s.list.mockResolvedValue(
-			response<Stripe.ApiList<Stripe.Checkout.Session>>({
-				object: "list",
-				data: [{ ...session(), metadata }],
-				has_more: false,
-				url: "/v1/checkout/sessions",
-			}),
-		);
-		await expect(s.run()).rejects.toThrow("does not match");
-		expect(await s.row()).toMatchObject({
-			state: "attention",
-			tenantId: TENANT,
-			issue: "evidence_mismatch",
-		});
-		expect(s.readRefund).not.toHaveBeenCalled();
-	});
+			expect(s.readRefund).not.toHaveBeenCalled();
+		},
+	);
 
 	test("accepts a correctly signed partial refund through the real hub HTTP handler", async () => {
 		const s = await setup();
@@ -445,17 +441,15 @@ describe("current client refund evidence through the existing webhook consumer",
 		expect(await s.t.run((ctx) => ctx.db.query("orders").take(1))).toEqual([]);
 	});
 
-	test.each([
-		"pending",
-		"requires_action",
-		"failed",
-		"canceled",
-	])("records current %s state instead of ignoring it", async (status) => {
-		const s = await setup();
-		s.readRefund.mockResolvedValue(refund(status));
-		expect(await s.run(event(status))).toEqual({ kind: "client_refund_recorded" });
-		expect((await s.row())?.observation?.status).toBe(status);
-	});
+	test.each(["pending", "requires_action", "failed", "canceled"])(
+		"records current %s state instead of ignoring it",
+		async (status) => {
+			const s = await setup();
+			s.readRefund.mockResolvedValue(refund(status));
+			expect(await s.run(event(status))).toEqual({ kind: "client_refund_recorded" });
+			expect((await s.row())?.observation?.status).toBe(status);
+		},
+	);
 
 	test("uses fresh provider state when an old signed success arrives after a later failure", async () => {
 		const s = await setup();

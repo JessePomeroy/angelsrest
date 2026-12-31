@@ -39,20 +39,20 @@ test.each(["", "Bearer wrong"])("rejects unauthenticated callbacks", async (auth
 	await expect(invoke(body, authorization)).rejects.toMatchObject({ status: 401 });
 	expect(mocks.run).not.toHaveBeenCalled();
 });
-test.each([
-	"WEBHOOK_SECRET",
-	"PRINT_FULFILLMENT_RUNNER_SECRET",
-] as const)("rejects sharing the %s capability", async (field) => {
-	mocks.env.COMMERCE_INTAKE_RUNNER_SECRET = mocks.env[field].padEnd(40, "x");
-	const prior = mocks.env[field];
-	mocks.env[field] = mocks.env.COMMERCE_INTAKE_RUNNER_SECRET;
-	try {
-		await expect(invoke()).rejects.toMatchObject({ status: 503 });
-	} finally {
-		mocks.env[field] = prior;
-	}
-	expect(mocks.run).not.toHaveBeenCalled();
-});
+test.each(["WEBHOOK_SECRET", "PRINT_FULFILLMENT_RUNNER_SECRET"] as const)(
+	"rejects sharing the %s capability",
+	async (field) => {
+		mocks.env.COMMERCE_INTAKE_RUNNER_SECRET = mocks.env[field].padEnd(40, "x");
+		const prior = mocks.env[field];
+		mocks.env[field] = mocks.env.COMMERCE_INTAKE_RUNNER_SECRET;
+		try {
+			await expect(invoke()).rejects.toMatchObject({ status: 503 });
+		} finally {
+			mocks.env[field] = prior;
+		}
+		expect(mocks.run).not.toHaveBeenCalled();
+	},
+);
 test.each([
 	{ ...body, siteUrl: "other.example" },
 	{ ...body, leaseToken: "invalid" },

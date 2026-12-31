@@ -65,13 +65,16 @@ describe("print source preparation", () => {
 			{ width: 4_000, height: 3_000 },
 			[3740, 2992, 187],
 		],
-	])("caps rendering density without rejecting native-resolution prints", (item, source, expected) => {
-		const geometry = printGeometry(item, source);
-		expect([geometry.outerWidth, geometry.outerHeight, geometry.dpi]).toEqual(expected);
-		expect(geometry.outerWidth * geometry.outerHeight).toBeLessThanOrEqual(40_000_000);
-		expect(geometry.innerWidth).toBeLessThanOrEqual(source.width);
-		expect(geometry.innerHeight).toBeLessThanOrEqual(source.height);
-	});
+	])(
+		"caps rendering density without rejecting native-resolution prints",
+		(item, source, expected) => {
+			const geometry = printGeometry(item, source);
+			expect([geometry.outerWidth, geometry.outerHeight, geometry.dpi]).toEqual(expected);
+			expect(geometry.outerWidth * geometry.outerHeight).toBeLessThanOrEqual(40_000_000);
+			expect(geometry.innerWidth).toBeLessThanOrEqual(source.width);
+			expect(geometry.innerHeight).toBeLessThanOrEqual(source.height);
+		},
+	);
 
 	it("renders an exact JPEG with an inset white border and flattened artwork", async () => {
 		const input = await sharp({

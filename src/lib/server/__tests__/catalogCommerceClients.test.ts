@@ -147,34 +147,34 @@ function paidResponse(purpose: "paid_fulfillment" | "paid_download") {
 }
 
 describe("fixed-purpose catalog clients", () => {
-	it.each([
-		"jpg",
-		"png",
-	] as const)("accepts short print.%s filenames without rewriting the capability", async (extension) => {
-		const url = capability("print_source", extension).replace(
-			`.${extension}`,
-			`/print.${extension}`,
-		);
-		const fetch = vi.fn(async () =>
-			json({
-				version: 1,
-				url,
-				expiresAt: new Date(Date.now() + 86_400_000).toISOString(),
-			}),
-		);
-		await expect(
-			issuePrintSource(
-				{
-					key: "private/key",
-					hash: "c".repeat(64),
-					bytes: 10,
-					mime: extension === "jpg" ? "image/jpeg" : "image/png",
-					dimensions: { width: 6000, height: 4000 },
-				},
-				{ origin, bearer: token, fetch },
-			),
-		).resolves.toBe(url);
-	});
+	it.each(["jpg", "png"] as const)(
+		"accepts short print.%s filenames without rewriting the capability",
+		async (extension) => {
+			const url = capability("print_source", extension).replace(
+				`.${extension}`,
+				`/print.${extension}`,
+			);
+			const fetch = vi.fn(async () =>
+				json({
+					version: 1,
+					url,
+					expiresAt: new Date(Date.now() + 86_400_000).toISOString(),
+				}),
+			);
+			await expect(
+				issuePrintSource(
+					{
+						key: "private/key",
+						hash: "c".repeat(64),
+						bytes: 10,
+						mime: extension === "jpg" ? "image/jpeg" : "image/png",
+						dimensions: { width: 6000, height: 4000 },
+					},
+					{ origin, bearer: token, fetch },
+				),
+			).resolves.toBe(url);
+		},
+	);
 
 	it.each([
 		"/other.jpg",
@@ -242,19 +242,22 @@ describe("fixed-purpose catalog clients", () => {
 		["oversized", { width: 100_001, height: 10 }, "image/jpeg"],
 		["wrongly typed", { width: "10", height: 10 }, "image/jpeg"],
 		["non-print MIME", { width: 10, height: 10 }, "image/webp"],
-	] as const)("rejects %s paid print-source metadata at the resolver boundary", async (_case, dimensions, mime) => {
-		const response = structuredClone(paidResponse("paid_fulfillment")) as Record<string, unknown>;
-		const descriptor = response.descriptor as { sources: Array<Record<string, unknown>> };
-		const source = descriptor.sources[0];
-		if (!source) throw new Error("Paid response fixture lost its print source");
-		source.dimensions = dimensions;
-		source.mime = mime;
-		const fetch = vi.fn(async () => json(response));
-		await expect(
-			resolvePaidFulfillment("cs_test_123456789", 0, { origin, bearer: token, fetch }),
-		).rejects.toMatchObject({ kind: "rejected", phase: "envelope" });
-		expect(fetch).toHaveBeenCalledOnce();
-	});
+	] as const)(
+		"rejects %s paid print-source metadata at the resolver boundary",
+		async (_case, dimensions, mime) => {
+			const response = structuredClone(paidResponse("paid_fulfillment")) as Record<string, unknown>;
+			const descriptor = response.descriptor as { sources: Array<Record<string, unknown>> };
+			const source = descriptor.sources[0];
+			if (!source) throw new Error("Paid response fixture lost its print source");
+			source.dimensions = dimensions;
+			source.mime = mime;
+			const fetch = vi.fn(async () => json(response));
+			await expect(
+				resolvePaidFulfillment("cs_test_123456789", 0, { origin, bearer: token, fetch }),
+			).rejects.toMatchObject({ kind: "rejected", phase: "envelope" });
+			expect(fetch).toHaveBeenCalledOnce();
+		},
+	);
 
 	it.each([
 		[
@@ -560,17 +563,16 @@ describe("fixed-purpose catalog clients", () => {
 		expect(paidFetch).toHaveBeenCalledOnce();
 	});
 
-	it.each([
-		"gzip",
-		"br",
-		"deflate",
-	] as const)("accepts a Fetch-decoded %s JSON body whose content length describes encoded bytes", async (encoding) => {
-		const fetch = vi.fn(async () => fetchDecodedJson(checkoutResponse, encoding));
-		await expect(
-			resolveCatalogCheckout(snapshotItem, { origin, bearer: token, fetch }),
-		).resolves.toEqual(checkoutResponse);
-		expect(fetch).toHaveBeenCalledOnce();
-	});
+	it.each(["gzip", "br", "deflate"] as const)(
+		"accepts a Fetch-decoded %s JSON body whose content length describes encoded bytes",
+		async (encoding) => {
+			const fetch = vi.fn(async () => fetchDecodedJson(checkoutResponse, encoding));
+			await expect(
+				resolveCatalogCheckout(snapshotItem, { origin, bearer: token, fetch }),
+			).resolves.toEqual(checkoutResponse);
+			expect(fetch).toHaveBeenCalledOnce();
+		},
+	);
 
 	it("bounds Fetch-decoded compressed bytes instead of encoded content length", async () => {
 		const fetch = vi.fn(
@@ -644,30 +646,33 @@ describe("fixed-purpose catalog clients", () => {
 	it.each([
 		["rejects", () => Promise.reject(new Error("private cancellation detail"))],
 		["does not settle", () => new Promise<void>(() => {})],
-	] as const)("preserves decoded overflow rejection when stream cancellation %s", async (_case, cancel) => {
-		const fetch = vi.fn(
-			async () =>
-				new Response(
-					new ReadableStream({
-						start(controller) {
-							controller.enqueue(new Uint8Array(64 * 1024 + 1));
+	] as const)(
+		"preserves decoded overflow rejection when stream cancellation %s",
+		async (_case, cancel) => {
+			const fetch = vi.fn(
+				async () =>
+					new Response(
+						new ReadableStream({
+							start(controller) {
+								controller.enqueue(new Uint8Array(64 * 1024 + 1));
+							},
+							cancel,
+						}),
+						{
+							headers: {
+								"content-type": "application/json",
+								"content-encoding": "gzip",
+								"content-length": "100",
+							},
 						},
-						cancel,
-					}),
-					{
-						headers: {
-							"content-type": "application/json",
-							"content-encoding": "gzip",
-							"content-length": "100",
-						},
-					},
-				),
-		);
-		await expect(
-			resolveCatalogCheckout(snapshotItem, { origin, bearer: token, fetch }),
-		).rejects.toMatchObject({ kind: "rejected", phase: "stream" });
-		expect(fetch).toHaveBeenCalledOnce();
-	});
+					),
+			);
+			await expect(
+				resolveCatalogCheckout(snapshotItem, { origin, bearer: token, fetch }),
+			).rejects.toMatchObject({ kind: "rejected", phase: "stream" });
+			expect(fetch).toHaveBeenCalledOnce();
+		},
+	);
 
 	it("classifies body stream failures as unavailable without retry", async () => {
 		const fetch = vi.fn(

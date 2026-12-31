@@ -191,25 +191,27 @@ describe("client Stripe status synchronization", () => {
 		expect(s.store.finishStatusRefresh).toHaveBeenCalledOnce();
 	});
 
-	it.each([
-		"checking",
-		"unavailable",
-		"disconnected",
-	] as const)("does not display a superseded ready result over committed %s", async (kind) => {
-		const s = setup();
-		s.store.finishStatusRefresh.mockResolvedValue({ applied: false });
-		s.store.readStatus.mockResolvedValue(
-			kind === "disconnected"
-				? DISCONNECTED
-				: kind === "checking"
-					? { accountId: ACCOUNT, state: { kind, startedAt: 42 } }
-					: { accountId: ACCOUNT, state: { kind, reason: "provider_unavailable", checkedAt: 42 } },
-		);
-		await expect(refreshClientStripeConnectStatus(s.options)).resolves.toMatchObject({
-			readiness: null,
-			connectionIssue: kind,
-		});
-	});
+	it.each(["checking", "unavailable", "disconnected"] as const)(
+		"does not display a superseded ready result over committed %s",
+		async (kind) => {
+			const s = setup();
+			s.store.finishStatusRefresh.mockResolvedValue({ applied: false });
+			s.store.readStatus.mockResolvedValue(
+				kind === "disconnected"
+					? DISCONNECTED
+					: kind === "checking"
+						? { accountId: ACCOUNT, state: { kind, startedAt: 42 } }
+						: {
+								accountId: ACCOUNT,
+								state: { kind, reason: "provider_unavailable", checkedAt: 42 },
+							},
+			);
+			await expect(refreshClientStripeConnectStatus(s.options)).resolves.toMatchObject({
+				readiness: null,
+				connectionIssue: kind,
+			});
+		},
+	);
 
 	it("does not retrieve or restart a disconnected account", async () => {
 		const s = setup();
@@ -238,17 +240,17 @@ describe("client Stripe status synchronization", () => {
 		);
 	});
 
-	it.each([
-		"beginStatusRefresh",
-		"finishStatusRefresh",
-	] as const)("propagates a %s persistence failure", async (method) => {
-		const s = setup();
-		s.store[method].mockRejectedValue(new Error("database unavailable"));
-		await expect(refreshClientStripeConnectStatus(s.options)).rejects.toThrow(
-			"database unavailable",
-		);
-		if (method === "beginStatusRefresh") expect(s.retrieve).not.toHaveBeenCalled();
-	});
+	it.each(["beginStatusRefresh", "finishStatusRefresh"] as const)(
+		"propagates a %s persistence failure",
+		async (method) => {
+			const s = setup();
+			s.store[method].mockRejectedValue(new Error("database unavailable"));
+			await expect(refreshClientStripeConnectStatus(s.options)).rejects.toThrow(
+				"database unavailable",
+			);
+			if (method === "beginStatusRefresh") expect(s.retrieve).not.toHaveBeenCalled();
+		},
+	);
 
 	it("rejects an account change at the final committed-state read", async () => {
 		const s = setup();
@@ -260,24 +262,24 @@ describe("client Stripe status synchronization", () => {
 });
 
 describe("signed Connect lifecycle dispatch", () => {
-	it.each([
-		"account.updated",
-		"capability.updated",
-	] as const)("uses current facts instead of the %s snapshot or event timestamp", async (type) => {
-		const s = setup();
-		const event = lifecycle(type);
-		await expect(processStripeConnectLifecycleEvent(event, "connected-accounts", s)).resolves.toBe(
-			true,
-		);
-		expect(s.query).toHaveBeenCalledWith(api.platform.getByStripeConnectedAccountId, {
-			stripeConnectedAccountId: ACCOUNT,
-			webhookSecret: "hub-secret",
-		});
-		expect(s.store.finishStatusRefresh).toHaveBeenCalledWith(
-			expect.objectContaining({ result: { kind: "observed", readiness: READY } }),
-		);
-		expect(s.store.readStatus).not.toHaveBeenCalled();
-	});
+	it.each(["account.updated", "capability.updated"] as const)(
+		"uses current facts instead of the %s snapshot or event timestamp",
+		async (type) => {
+			const s = setup();
+			const event = lifecycle(type);
+			await expect(
+				processStripeConnectLifecycleEvent(event, "connected-accounts", s),
+			).resolves.toBe(true);
+			expect(s.query).toHaveBeenCalledWith(api.platform.getByStripeConnectedAccountId, {
+				stripeConnectedAccountId: ACCOUNT,
+				webhookSecret: "hub-secret",
+			});
+			expect(s.store.finishStatusRefresh).toHaveBeenCalledWith(
+				expect.objectContaining({ result: { kind: "observed", readiness: READY } }),
+			);
+			expect(s.store.readStatus).not.toHaveBeenCalled();
+		},
+	);
 
 	it("disconnects by signed top-level account even when API access is gone", async () => {
 		const s = setup();
@@ -298,41 +300,39 @@ describe("signed Connect lifecycle dispatch", () => {
 		expect(s.store.beginStatusRefresh).not.toHaveBeenCalled();
 	});
 
-	it.each([
-		"unknown",
-		"historical",
-		"unmanaged",
-		"other mode",
-	])("ignores %s account events before provider/status writes", async (condition) => {
-		const s = setup();
-		if (condition === "unknown") s.query.mockResolvedValue(null);
-		if (condition === "historical") s.client.stripeConnectedAccountId = "acct_other123456789012";
-		if (condition === "unmanaged") s.client.stripeConnectAttempt = null;
-		await processStripeConnectLifecycleEvent(
-			lifecycle("account.updated", condition === "other mode" ? { livemode: true } : {}),
-			"connected-accounts",
-			s,
-		);
-		expect(s.store.beginStatusRefresh).not.toHaveBeenCalled();
-		expect(s.retrieve).not.toHaveBeenCalled();
-	});
-
-	it.each([
-		"account.updated",
-		"capability.updated",
-	] as const)("rejects conflicting %s identity", async (type) => {
-		const s = setup();
-		await expect(
-			processStripeConnectLifecycleEvent(
-				lifecycle(type, {
-					data: { object: { id: "acct_other123456789012", account: "acct_other123456789012" } },
-				}),
+	it.each(["unknown", "historical", "unmanaged", "other mode"])(
+		"ignores %s account events before provider/status writes",
+		async (condition) => {
+			const s = setup();
+			if (condition === "unknown") s.query.mockResolvedValue(null);
+			if (condition === "historical") s.client.stripeConnectedAccountId = "acct_other123456789012";
+			if (condition === "unmanaged") s.client.stripeConnectAttempt = null;
+			await processStripeConnectLifecycleEvent(
+				lifecycle("account.updated", condition === "other mode" ? { livemode: true } : {}),
 				"connected-accounts",
 				s,
-			),
-		).rejects.toMatchObject({ status: 400 });
-		expect(s.query).not.toHaveBeenCalled();
-	});
+			);
+			expect(s.store.beginStatusRefresh).not.toHaveBeenCalled();
+			expect(s.retrieve).not.toHaveBeenCalled();
+		},
+	);
+
+	it.each(["account.updated", "capability.updated"] as const)(
+		"rejects conflicting %s identity",
+		async (type) => {
+			const s = setup();
+			await expect(
+				processStripeConnectLifecycleEvent(
+					lifecycle(type, {
+						data: { object: { id: "acct_other123456789012", account: "acct_other123456789012" } },
+					}),
+					"connected-accounts",
+					s,
+				),
+			).rejects.toMatchObject({ status: 400 });
+			expect(s.query).not.toHaveBeenCalled();
+		},
+	);
 
 	it("returns a retryable error only after recording the failed provider check", async () => {
 		const s = setup();

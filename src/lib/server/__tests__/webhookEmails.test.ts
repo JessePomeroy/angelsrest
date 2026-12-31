@@ -289,28 +289,27 @@ https://angelsrest.online`);
 		{ fulfillmentType: "lumaprints", isDigital: "true", delivery: "SHIPPING ADDRESS" },
 		{ fulfillmentType: "self", isDigital: "true", delivery: "SHIPPING ADDRESS" },
 		{ fulfillmentType: "digital", isDigital: "false", delivery: "DOWNLOAD YOUR PURCHASE" },
-	] as const)("ignores isDigital=$isDigital metadata for a $fulfillmentType order", async ({
-		fulfillmentType,
-		isDigital,
-		delivery,
-	}) => {
-		const mockResend = resend();
+	] as const)(
+		"ignores isDigital=$isDigital metadata for a $fulfillmentType order",
+		async ({ fulfillmentType, isDigital, delivery }) => {
+			const mockResend = resend();
 
-		await sendCustomerConfirmation(mockResend as any, {
-			session: { ...baseSession, metadata: { isDigital } },
-			customerEmail: "buyer@example.com",
-			shippingDetails,
-			lineItems,
-			orderNumber: "ORD-004",
-			fulfillmentType,
-		});
+			await sendCustomerConfirmation(mockResend as any, {
+				session: { ...baseSession, metadata: { isDigital } },
+				customerEmail: "buyer@example.com",
+				shippingDetails,
+				lineItems,
+				orderNumber: "ORD-004",
+				fulfillmentType,
+			});
 
-		const text = mockResend.emails.send.mock.calls[0]?.[0].text;
-		expect(text).toContain(delivery);
-		expect(text).not.toContain(
-			delivery === "SHIPPING ADDRESS" ? "DOWNLOAD YOUR PURCHASE" : "SHIPPING ADDRESS",
-		);
-	});
+			const text = mockResend.emails.send.mock.calls[0]?.[0].text;
+			expect(text).toContain(delivery);
+			expect(text).not.toContain(
+				delivery === "SHIPPING ADDRESS" ? "DOWNLOAD YOUR PURCHASE" : "SHIPPING ADDRESS",
+			);
+		},
+	);
 
 	it("still propagates a thrown confirmation delivery failure after one send attempt", async () => {
 		const deliveryFailure = new Error("Resend transport unavailable");

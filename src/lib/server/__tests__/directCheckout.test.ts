@@ -160,46 +160,49 @@ describe("createDirectCheckoutSession", () => {
 		["postcard", 0],
 		["tapestry", 0],
 		["merchandise", 0],
-	] as const)("charges the print-only fee using the resolved %s snapshot", async (productKind, fee) => {
-		(env as Record<string, string | undefined>).LUMAPRINTS_CHECKOUT_CAPTURE_TENANTS =
-			JSON.stringify({ version: 1, tenantIds: [TENANT_ID] });
-		const { stripe, create } = makeStripe();
-		const fixture = makeItem();
-		if (!fixture.snapshot) throw new Error("missing fixture snapshot");
-		// Legacy presentation fields are not authority for fee classification.
-		const item = makeItem({
-			unitPriceCents: 10_000,
-			snapshot: { ...fixture.snapshot, productKind },
-			legacyFulfillment: { ...fixture.legacyFulfillment, paper: null },
-		});
-		const admission = admissionOptions("zippymiggy.com", "acct_1234567890TenantA");
-		const reservation = reservationOptions();
-		reservation.reservationClient.reserve.mockResolvedValue({
-			handle: SNAPSHOT_HANDLE,
-			lumaprintsConnection: null,
-		});
-		await createDirectCheckoutSession({
-			body: { productId: "print-one", productKind: "print", unitPriceCents: 1 },
-			stripe,
-			siteUrl: "https://zippymiggy.com",
-			tenant: {
-				tenantId: TENANT_ID,
-				siteUrl: "zippymiggy.com",
-				stripeConnectedAccountId: "acct_1234567890TenantA",
-			},
-			bindSession: vi.fn(),
-			resolveCommerce: vi.fn().mockResolvedValue({ provider: "convex", items: [item] }),
-			log: vi.fn(),
-			...reservation,
-			...admission,
-			verifyReadiness: vi.fn().mockResolvedValue(undefined),
-			now: ATTEMPT_STARTED_AT,
-		});
-		const params = create.mock.calls[0]?.[0] as Stripe.Checkout.SessionCreateParams;
-		expect(params.payment_intent_data?.application_fee_amount).toBe(fee || undefined);
-		expect(params.line_items?.[0]?.price_data?.unit_amount).toBe(10_000);
-		expect(create.mock.calls[0]?.[1]?.stripeAccount).toBe("acct_1234567890TenantA");
-	});
+	] as const)(
+		"charges the print-only fee using the resolved %s snapshot",
+		async (productKind, fee) => {
+			(env as Record<string, string | undefined>).LUMAPRINTS_CHECKOUT_CAPTURE_TENANTS =
+				JSON.stringify({ version: 1, tenantIds: [TENANT_ID] });
+			const { stripe, create } = makeStripe();
+			const fixture = makeItem();
+			if (!fixture.snapshot) throw new Error("missing fixture snapshot");
+			// Legacy presentation fields are not authority for fee classification.
+			const item = makeItem({
+				unitPriceCents: 10_000,
+				snapshot: { ...fixture.snapshot, productKind },
+				legacyFulfillment: { ...fixture.legacyFulfillment, paper: null },
+			});
+			const admission = admissionOptions("zippymiggy.com", "acct_1234567890TenantA");
+			const reservation = reservationOptions();
+			reservation.reservationClient.reserve.mockResolvedValue({
+				handle: SNAPSHOT_HANDLE,
+				lumaprintsConnection: null,
+			});
+			await createDirectCheckoutSession({
+				body: { productId: "print-one", productKind: "print", unitPriceCents: 1 },
+				stripe,
+				siteUrl: "https://zippymiggy.com",
+				tenant: {
+					tenantId: TENANT_ID,
+					siteUrl: "zippymiggy.com",
+					stripeConnectedAccountId: "acct_1234567890TenantA",
+				},
+				bindSession: vi.fn(),
+				resolveCommerce: vi.fn().mockResolvedValue({ provider: "convex", items: [item] }),
+				log: vi.fn(),
+				...reservation,
+				...admission,
+				verifyReadiness: vi.fn().mockResolvedValue(undefined),
+				now: ATTEMPT_STARTED_AT,
+			});
+			const params = create.mock.calls[0]?.[0] as Stripe.Checkout.SessionCreateParams;
+			expect(params.payment_intent_data?.application_fee_amount).toBe(fee || undefined);
+			expect(params.line_items?.[0]?.price_data?.unit_amount).toBe(10_000);
+			expect(create.mock.calls[0]?.[1]?.stripeAccount).toBe("acct_1234567890TenantA");
+		},
+	);
 
 	it.each([
 		["absent", {}],

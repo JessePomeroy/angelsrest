@@ -148,22 +148,22 @@ describe("real shared guard with host server-session recovery", () => {
 		expectNoChildren();
 	});
 
-	it.each([
-		"unauthorized",
-		"unauthenticated",
-	] as const)("leaves loading after completed %s recovery without exposing children", async (status) => {
-		await open(status === "unauthorized" ? denied : { status });
-		expect(boundary.invalidate).toHaveBeenCalledTimes(1);
-		expect(document.querySelector(".admin-session-loading")).toBeNull();
-		expect(button("retry")).toBeDefined();
-		expect(button("sign out")).toBeDefined();
-		expect(document.body.textContent).toContain(
-			status === "unauthorized" ? "not authorized" : "could not verify",
-		);
-		expectNoChildren();
-		await settle();
-		expect(boundary.invalidate).toHaveBeenCalledTimes(1);
-	});
+	it.each(["unauthorized", "unauthenticated"] as const)(
+		"leaves loading after completed %s recovery without exposing children",
+		async (status) => {
+			await open(status === "unauthorized" ? denied : { status });
+			expect(boundary.invalidate).toHaveBeenCalledTimes(1);
+			expect(document.querySelector(".admin-session-loading")).toBeNull();
+			expect(button("retry")).toBeDefined();
+			expect(button("sign out")).toBeDefined();
+			expect(document.body.textContent).toContain(
+				status === "unauthorized" ? "not authorized" : "could not verify",
+			);
+			expectNoChildren();
+			await settle();
+			expect(boundary.invalidate).toHaveBeenCalledTimes(1);
+		},
+	);
 
 	it("holds children during refresh, then honors newer server authorization", async () => {
 		const refresh = deferred();
@@ -179,31 +179,31 @@ describe("real shared guard with host server-session recovery", () => {
 		expect(document.querySelector("[data-protected-child]")).not.toBeNull();
 	});
 
-	it.each([
-		"directly",
-		"after signing out",
-	])("closes the page of one account when another signs in elsewhere %s", async (order) => {
-		await open(authorized);
-		expect(document.querySelector("[data-protected-child]")).not.toBeNull();
+	it.each(["directly", "after signing out"])(
+		"closes the page of one account when another signs in elsewhere %s",
+		async (order) => {
+			await open(authorized);
+			expect(document.querySelector("[data-protected-child]")).not.toBeNull();
 
-		const refresh = deferred();
-		boundary.invalidate.mockReturnValue(refresh.promise);
-		if (order === "after signing out") {
-			boundary.emit({ data: null, isPending: false });
+			const refresh = deferred();
+			boundary.invalidate.mockReturnValue(refresh.promise);
+			if (order === "after signing out") {
+				boundary.emit({ data: null, isPending: false });
+				await settle();
+				expect(document.querySelector(".login-form")).not.toBeNull();
+			}
+			boundary.emit({ data: { user: { email: "other@example.test" } }, isPending: false });
 			await settle();
-			expect(document.querySelector(".login-form")).not.toBeNull();
-		}
-		boundary.emit({ data: { user: { email: "other@example.test" } }, isPending: false });
-		await settle();
-		expectNoChildren();
-		expect(boundary.invalidate).toHaveBeenCalledOnce();
+			expectNoChildren();
+			expect(boundary.invalidate).toHaveBeenCalledOnce();
 
-		component?.setServerSession({ ...authorized, email: "other@example.test" });
-		refresh.resolve();
-		await settle();
-		expect(document.querySelector("[data-protected-child]")).not.toBeNull();
-		expect(boundary.invalidate).toHaveBeenCalledOnce();
-	});
+			component?.setServerSession({ ...authorized, email: "other@example.test" });
+			refresh.resolve();
+			await settle();
+			expect(document.querySelector("[data-protected-child]")).not.toBeNull();
+			expect(boundary.invalidate).toHaveBeenCalledOnce();
+		},
+	);
 
 	it("keeps the page closed when the other account has no access", async () => {
 		await open(authorized);
@@ -244,23 +244,23 @@ describe("real shared guard with host server-session recovery", () => {
 		expectNoChildren();
 	});
 
-	it.each([
-		"browser session",
-		"server session",
-	] as const)("offers retry and sign-out when the %s check never finishes", async (stalled) => {
-		vi.useFakeTimers();
-		if (stalled === "browser session") boundary.emit({ data: null, isPending: true });
-		else boundary.invalidate.mockReturnValue(deferred().promise);
-		await open({ status: "unauthenticated" });
-		await vi.advanceTimersByTimeAsync(14_900);
-		expect(document.querySelector(".admin-session-recovery")).toBeNull();
-		await vi.advanceTimersByTimeAsync(200);
-		expect(document.body.textContent).toContain("could not verify your session");
-		expect(button("sign out")).toBeDefined();
-		expectNoChildren();
-		button("retry").click();
-		expect(boundary.reloadPage).toHaveBeenCalledTimes(1);
-	});
+	it.each(["browser session", "server session"] as const)(
+		"offers retry and sign-out when the %s check never finishes",
+		async (stalled) => {
+			vi.useFakeTimers();
+			if (stalled === "browser session") boundary.emit({ data: null, isPending: true });
+			else boundary.invalidate.mockReturnValue(deferred().promise);
+			await open({ status: "unauthenticated" });
+			await vi.advanceTimersByTimeAsync(14_900);
+			expect(document.querySelector(".admin-session-recovery")).toBeNull();
+			await vi.advanceTimersByTimeAsync(200);
+			expect(document.body.textContent).toContain("could not verify your session");
+			expect(button("sign out")).toBeDefined();
+			expectNoChildren();
+			button("retry").click();
+			expect(boundary.reloadPage).toHaveBeenCalledTimes(1);
+		},
+	);
 
 	it("opens the page by itself when a slow sign-in finishes after the timeout", async () => {
 		vi.useFakeTimers();
@@ -312,29 +312,28 @@ describe("real shared guard with host server-session recovery", () => {
 		expect(boundary.reload).toHaveBeenCalledTimes(1);
 	});
 
-	it.each([
-		"rejection",
-		"error result",
-		"non-success",
-	] as const)("keeps recovery usable after sign-out %s", async (mode) => {
-		if (mode === "rejection")
-			boundary.signOut.mockRejectedValue(new Error("Synthetic sign-out failure"));
-		else
-			boundary.signOut.mockResolvedValue(
-				mode === "error result"
-					? { data: null, error: { message: "Synthetic denial" } }
-					: { data: { success: false }, error: null },
-			);
-		await open();
-		button("sign out").click();
-		await settle();
-		expect(document.querySelector('[role="alert"]')?.textContent).toContain("could not sign out");
-		expect(button("retry").disabled).toBe(false);
-		expect(button("sign out").disabled).toBe(false);
-		expect(boundary.close).not.toHaveBeenCalled();
-		expect(boundary.reload).not.toHaveBeenCalled();
-		expectNoChildren();
-	});
+	it.each(["rejection", "error result", "non-success"] as const)(
+		"keeps recovery usable after sign-out %s",
+		async (mode) => {
+			if (mode === "rejection")
+				boundary.signOut.mockRejectedValue(new Error("Synthetic sign-out failure"));
+			else
+				boundary.signOut.mockResolvedValue(
+					mode === "error result"
+						? { data: null, error: { message: "Synthetic denial" } }
+						: { data: { success: false }, error: null },
+				);
+			await open();
+			button("sign out").click();
+			await settle();
+			expect(document.querySelector('[role="alert"]')?.textContent).toContain("could not sign out");
+			expect(button("retry").disabled).toBe(false);
+			expect(button("sign out").disabled).toBe(false);
+			expect(boundary.close).not.toHaveBeenCalled();
+			expect(boundary.reload).not.toHaveBeenCalled();
+			expectNoChildren();
+		},
+	);
 });
 
 vi.mock("@jessepomeroy/admin/components/AdminLayout", () => ({

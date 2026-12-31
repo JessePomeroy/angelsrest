@@ -199,48 +199,48 @@ describe("portfolio route document identity", () => {
 		expect(editor.mutation).not.toHaveBeenCalled();
 	});
 
-	it.each([
-		"success",
-		"rejection",
-	] as const)("does not let A's late %s touch B's recovery draft or revision", async (outcome) => {
-		const pending = deferred<{ revisionId: string }>();
-		editor.mutation.mockReturnValueOnce(pending.promise);
-		await editTitle("Alpha edited");
-		await vi.advanceTimersByTimeAsync(901);
-		expect(editor.mutation).toHaveBeenNthCalledWith(
-			1,
-			"save",
-			expect.objectContaining({
-				galleryId: "A",
-				expectedDraftRevisionId: "revision-A",
-				draft: expect.objectContaining({ title: "Alpha edited" }),
-			}),
-		);
-		await navigate("B");
-		await editTitle("Beta edited");
-		const recoveryBefore = localStorage.getItem(recoveryKey("B"));
-		expect(storedDraft("B")).toMatchObject({
-			baseRevisionId: "revision-B",
-			payload: { title: "Beta edited" },
-		});
-		if (outcome === "success") pending.resolve({ revisionId: "revision-A-saved" });
-		else pending.reject(new Error("Save failed for Alpha"));
-		await pending.promise.catch(() => undefined);
-		await tick();
-		expect(localStorage.getItem(recoveryKey("B"))).toBe(recoveryBefore);
-		expect(titleInput().value).toBe("Beta edited");
-		expect(document.querySelector('[role="alert"]')).toBeNull();
-		await vi.advanceTimersByTimeAsync(901);
-		expect(editor.mutation).toHaveBeenNthCalledWith(
-			2,
-			"save",
-			expect.objectContaining({
-				galleryId: "B",
-				expectedDraftRevisionId: "revision-B",
-				draft: expect.objectContaining({ title: "Beta edited" }),
-			}),
-		);
-	});
+	it.each(["success", "rejection"] as const)(
+		"does not let A's late %s touch B's recovery draft or revision",
+		async (outcome) => {
+			const pending = deferred<{ revisionId: string }>();
+			editor.mutation.mockReturnValueOnce(pending.promise);
+			await editTitle("Alpha edited");
+			await vi.advanceTimersByTimeAsync(901);
+			expect(editor.mutation).toHaveBeenNthCalledWith(
+				1,
+				"save",
+				expect.objectContaining({
+					galleryId: "A",
+					expectedDraftRevisionId: "revision-A",
+					draft: expect.objectContaining({ title: "Alpha edited" }),
+				}),
+			);
+			await navigate("B");
+			await editTitle("Beta edited");
+			const recoveryBefore = localStorage.getItem(recoveryKey("B"));
+			expect(storedDraft("B")).toMatchObject({
+				baseRevisionId: "revision-B",
+				payload: { title: "Beta edited" },
+			});
+			if (outcome === "success") pending.resolve({ revisionId: "revision-A-saved" });
+			else pending.reject(new Error("Save failed for Alpha"));
+			await pending.promise.catch(() => undefined);
+			await tick();
+			expect(localStorage.getItem(recoveryKey("B"))).toBe(recoveryBefore);
+			expect(titleInput().value).toBe("Beta edited");
+			expect(document.querySelector('[role="alert"]')).toBeNull();
+			await vi.advanceTimersByTimeAsync(901);
+			expect(editor.mutation).toHaveBeenNthCalledWith(
+				2,
+				"save",
+				expect.objectContaining({
+					galleryId: "B",
+					expectedDraftRevisionId: "revision-B",
+					draft: expect.objectContaining({ title: "Beta edited" }),
+				}),
+			);
+		},
+	);
 
 	it("preserves an edit through a same-gallery data refresh and saves normally", async () => {
 		await editTitle("Alpha edited");
@@ -261,28 +261,28 @@ describe("portfolio route document identity", () => {
 		expect(document.body.textContent).toContain("draft saved");
 	});
 
-	it.each([
-		"success",
-		"rejection",
-	] as const)("preserves newly recovered A edits when its earlier instance's save ends in %s", async (outcome) => {
-		const pending = deferred<{ revisionId: string }>();
-		editor.mutation.mockReturnValueOnce(pending.promise);
-		await editTitle("Alpha first edit");
-		await vi.advanceTimersByTimeAsync(901);
-		expect(editor.mutation).toHaveBeenCalledTimes(1);
-		await navigate("B");
-		await navigate("A");
-		await editTitle("Alpha newer edit");
-		const recoveryBefore = localStorage.getItem(recoveryKey("A"));
-		expect(storedDraft("A")).toMatchObject({ payload: { title: "Alpha newer edit" } });
-		if (outcome === "success") pending.resolve({ revisionId: "revision-A-saved" });
-		else pending.reject(new Error("Old Alpha save failed"));
-		await pending.promise.catch(() => undefined);
-		await tick();
-		expect(localStorage.getItem(recoveryKey("A"))).toBe(recoveryBefore);
-		expect(titleInput().value).toBe("Alpha newer edit");
-		expect(document.querySelector('[role="alert"]')).toBeNull();
-	});
+	it.each(["success", "rejection"] as const)(
+		"preserves newly recovered A edits when its earlier instance's save ends in %s",
+		async (outcome) => {
+			const pending = deferred<{ revisionId: string }>();
+			editor.mutation.mockReturnValueOnce(pending.promise);
+			await editTitle("Alpha first edit");
+			await vi.advanceTimersByTimeAsync(901);
+			expect(editor.mutation).toHaveBeenCalledTimes(1);
+			await navigate("B");
+			await navigate("A");
+			await editTitle("Alpha newer edit");
+			const recoveryBefore = localStorage.getItem(recoveryKey("A"));
+			expect(storedDraft("A")).toMatchObject({ payload: { title: "Alpha newer edit" } });
+			if (outcome === "success") pending.resolve({ revisionId: "revision-A-saved" });
+			else pending.reject(new Error("Old Alpha save failed"));
+			await pending.promise.catch(() => undefined);
+			await tick();
+			expect(localStorage.getItem(recoveryKey("A"))).toBe(recoveryBefore);
+			expect(titleInput().value).toBe("Alpha newer edit");
+			expect(document.querySelector('[role="alert"]')).toBeNull();
+		},
+	);
 
 	it("retains a conflicting draft for recovery without retrying or affecting B", async () => {
 		editor.mutation.mockRejectedValueOnce(new Error("Revision conflict"));

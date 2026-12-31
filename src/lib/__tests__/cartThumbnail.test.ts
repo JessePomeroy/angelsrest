@@ -5,17 +5,15 @@ const asset =
 	"https://media.angelsrest.online/sites/angelsrest.online/web/10000000-0000-4000-8000-000000000001";
 
 describe("cartThumbnail", () => {
-	it.each([
-		"card",
-		"display-1280",
-		"display-2048",
-		"display-2560",
-	])("offers the two small files for a saved %s address", (file) => {
-		expect(cartThumbnail(`${asset}/${file}.webp`)).toEqual({
-			src: `${asset}/thumb.webp`,
-			srcset: `${asset}/thumb.webp 320w, ${asset}/card.webp 768w`,
-		});
-	});
+	it.each(["card", "display-1280", "display-2048", "display-2560"])(
+		"offers the two small files for a saved %s address",
+		(file) => {
+			expect(cartThumbnail(`${asset}/${file}.webp`)).toEqual({
+				src: `${asset}/thumb.webp`,
+				srcset: `${asset}/thumb.webp 320w, ${asset}/card.webp 768w`,
+			});
+		},
+	);
 
 	it.each([
 		"",

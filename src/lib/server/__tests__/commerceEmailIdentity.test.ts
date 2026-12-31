@@ -274,29 +274,27 @@ const sends: Array<{
 			}),
 	},
 ];
-test.each(
-	sends,
-)("routes $name through the same Resend client with client headers and recipient", async ({
-	owner,
-	invoke,
-}) => {
-	const resend = new Resend("re_offline_fixture");
-	const send = vi
-		.spyOn(resend.emails, "send")
-		.mockResolvedValue({ data: { id: "email-fixture" }, error: null, headers: null });
-	for (const entry of [first, second]) {
-		await invoke(resend, profile(entry));
-		const payload = send.mock.calls.at(-1)?.[0];
-		expect(payload).toMatchObject({
-			from: expect.stringContaining(`<${entry.fromEmail}>`),
-			replyTo: entry.replyTo,
-			to: [owner ? entry.notificationEmail : "buyer@example.invalid"],
-		});
-		expect(payload?.html).toContain(entry.fromName);
-	}
-	expect(send).toHaveBeenCalledTimes(2);
-	expect(fetch).not.toHaveBeenCalled();
-});
+test.each(sends)(
+	"routes $name through the same Resend client with client headers and recipient",
+	async ({ owner, invoke }) => {
+		const resend = new Resend("re_offline_fixture");
+		const send = vi
+			.spyOn(resend.emails, "send")
+			.mockResolvedValue({ data: { id: "email-fixture" }, error: null, headers: null });
+		for (const entry of [first, second]) {
+			await invoke(resend, profile(entry));
+			const payload = send.mock.calls.at(-1)?.[0];
+			expect(payload).toMatchObject({
+				from: expect.stringContaining(`<${entry.fromEmail}>`),
+				replyTo: entry.replyTo,
+				to: [owner ? entry.notificationEmail : "buyer@example.invalid"],
+			});
+			expect(payload?.html).toContain(entry.fromName);
+		}
+		expect(send).toHaveBeenCalledTimes(2);
+		expect(fetch).not.toHaveBeenCalled();
+	},
+);
 test("missing client configuration stops before a provider send", async () => {
 	setRegistry([second]);
 	const resend = new Resend("re_offline_fixture");
