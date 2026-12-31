@@ -38,8 +38,9 @@ const mixedImages = [
   const full = "data:image/svg+xml," + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"><rect width="${width}" height="${height}" fill="${color}"/></svg>`);
   return { full, thumbnail: full, width, height, fullWidth: width, fullHeight: height, srcset: `${full} ${width}w`, alt: `Portfolio photograph ${index + 1}` };
 });
-const responsiveImages = [1, 2].map((index) => {
-  const url = (width: number) => `/portfolio-candidates/${index}-${width}.svg`;
+const responsiveImages = Array.from({ length: imageCount }, (_, position) => position + 1).map((index) => {
+  // Real addresses are absolute, and the lightbox compares them with the address the grid loaded.
+  const url = (width: number) => new URL(`/portfolio-candidates/${index}-${width}.svg`, params.get("candidates") ?? location.href).href;
   return { thumbnail: url(768), full: url(2048), width: 768, height: 1024, fullWidth: 2048, fullHeight: 2731,
     srcset: [320, 768, 1280, 2048, 2560].map(width => `${url(width)} ${width}w`).join(", "), alt: `Responsive portfolio image ${index}` };
 });

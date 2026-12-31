@@ -42,7 +42,7 @@ const productData = $derived({
 	product: {
 		...options, title: "Fixture product", slug: `fixture-product-${scenario}`,
 		description: "Fixture selection", featured: false,
-		images: scenario === "no-images" ? [] : [{ full: preview, thumbnail: preview, original: preview, alt: "Fixture product" }],
+		images: scenario === "no-images" ? [] : [{ full: preview, thumbnail: preview, original: preview, alt: "Fixture product", width: 640, height: 480 }],
 	},
 } satisfies import("../../../src/routes/shop/[slug]/$types").PageData);
 const setData = $derived({
