@@ -578,6 +578,10 @@ export default defineSchema({
 	portfolioGalleryRevisions: defineTable({
 		siteUrl: v.string(),
 		galleryId: v.id("portfolioGalleries"),
+		// Autosave may update this row in place until it is published. Holds the id
+		// handed out for its latest save, which the editor compares to detect a
+		// conflict. Rows without it are never changed after they are written.
+		latestSaveId: v.optional(v.id("portfolioGalleryRevisions")),
 		schemaVersion: v.literal(1),
 		title: v.optional(v.string()),
 		description: v.optional(v.string()),

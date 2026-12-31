@@ -3,6 +3,7 @@ import { v } from "convex/values";
 import type { Doc } from "./_generated/dataModel";
 import { query, type QueryCtx } from "./_generated/server";
 import { requireCreator, requireSiteAdmin } from "./authHelpers";
+import { portfolioRevisionId } from "./helpers/portfolioData";
 import { contentRevisionId } from "./helpers/postContentGraph";
 import { resolveTenantContext } from "./helpers/tenantContext";
 
@@ -128,8 +129,10 @@ async function portfolio(ctx: QueryCtx, doc: Doc<"portfolioGalleries">) {
 		);
 		if (placements.length !== revision.placementCount)
 			throw new Error("Export portfolio placements are incomplete");
+		// Rows keep their insertion order when the photographer moves a photo.
+		placements.sort((a, b) => a.order - b.order);
 		revisions.push({
-			id,
+			id: portfolioRevisionId(revision),
 			states: states(doc, id),
 			...pick(revision, [
 				"title",
