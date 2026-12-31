@@ -2,10 +2,19 @@ import { getTenantAdminLayoutData, type TenantAdminLayoutData } from "@jessepome
 import { isHttpError } from "@sveltejs/kit";
 import { env } from "$env/dynamic/private";
 import { requireAuthWithIdentity } from "$lib/server/adminAuth";
+import { confirmAdminLogin } from "$lib/server/adminLoginConfirmation";
 import { readWithin } from "$lib/server/readDeadline";
 import { getSiteAdminAccess } from "$lib/server/siteAdminAuthorization";
 
-type HostAdminLayoutData = TenantAdminLayoutData & { galleryWorkerUrl?: string };
+type HostAdminLayoutData = TenantAdminLayoutData & {
+	galleryWorkerUrl?: string;
+	/**
+	 * The Convex login token, present only when this request confirmed both the
+	 * stored session and the site membership with it. The page can then open and
+	 * sign in to Convex without asking again.
+	 */
+	confirmedLoginToken?: string;
+};
 
 function layoutData(session: Parameters<typeof getTenantAdminLayoutData>[0]): HostAdminLayoutData {
 	return {
@@ -30,7 +39,8 @@ function layoutData(session: Parameters<typeof getTenantAdminLayoutData>[0]): Ho
  * A session check that gets no answer proves nothing about the session. It ends
  * in a retryable 503, never in the signed-out or unauthorized state.
  */
-export async function load({ cookies }): Promise<HostAdminLayoutData> {
+export async function load({ cookies, fetch }): Promise<HostAdminLayoutData> {
+	const confirmedToken = await confirmAdminLogin({ cookies, fetch });
 	let session: Awaited<ReturnType<typeof requireAuthWithIdentity>>;
 	try {
 		session = await readWithin(requireAuthWithIdentity(cookies));
@@ -55,11 +65,15 @@ export async function load({ cookies }): Promise<HostAdminLayoutData> {
 		});
 	}
 
-	return layoutData({
+	const authorized = layoutData({
 		status: "authorized",
 		email: session.identity.email,
 		tier: access.tier,
 		enabledFeatures: access.enabledFeatures,
 		isCreator: true,
 	});
+	// Both checks above must have used the token that Better Auth just gave.
+	return confirmedToken && confirmedToken === session.token
+		? { ...authorized, confirmedLoginToken: confirmedToken }
+		: authorized;
 }
