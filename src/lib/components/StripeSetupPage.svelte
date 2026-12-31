@@ -44,6 +44,8 @@ async function signOut() {
 }
 </script>
 
+<svelte:window onpageshow={() => { starting = false; }} />
+
 <svelte:head>
 	<title>Stripe setup · Angels Rest</title>
 	<meta name="robots" content="noindex,nofollow" />
