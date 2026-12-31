@@ -52,7 +52,7 @@ env:
   GALLERY_ADMIN_SECRET: placeholder
   CHECKOUT_SNAPSHOT_MODE: handle-v2
   NEW_ORDER_CHECKOUT_CONTROL: '{"version":1,"tenants":[{"siteUrl":"angelsrest.online","state":"open","generation":1},{"siteUrl":"zippymiggy.com","state":"open","generation":1}]}'
-  RELEASE_WORKER_REVISION: d61ab374214583fbf76e66dbf79c9ef91e7190a2
+  RELEASE_WORKER_REVISION: 55b753410a17c18d1fadbc582d09ef9619516ee9
 
 jobs:
   static:
