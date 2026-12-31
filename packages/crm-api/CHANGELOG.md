@@ -1,5 +1,46 @@
 # @jessepomeroy/crm-api
 
+## 8.0.0
+
+### Major Changes
+
+- b3f33bd: Remove the first-generation single-print catalogue API. No current host, shared admin release or client site calls it, and on 2026-12-25 production and staging held no V1 product or revision rows.
+  
+  Removed functions, all replaced by the function of the same name in `catalogProductGraphs`:
+  
+  - `catalogProducts.createDraft`, `saveDraft`, `discardDraft`, `getEditorState`, `listForEditor` and `remove`.
+  
+  Admin 7 dropped its V1 editor. Admin 3.41.6 (archived Reflecting Pool) still contains it, but always picks `catalogProductGraphs` first.
+  
+  There is no schema change. The `catalogProducts` tables are still the V2 store, and V2 functions still refuse any row without `graphVersion: 2`.
+
+### Minor Changes
+
+- e10d834: Add `catalogProductGraphs.listShopCards`: the products on sale now, with only what a shop index shows (title, address, picture, starting price, shop order and, for a print set, its description and first two pictures). At 40 products it returns about 11 KB instead of about 165 KB. The order matches `listPublished`.
+  
+  A site can now publish 100 products instead of 40. `listPublished` keeps its arguments, its result and all its checks, and also accepts 100. Because it reads every photo and private file in one query, publishing past 40 products is refused with the existing "Catalog public product limit exceeded" error if the shop would become too big for that query.
+  
+  Deploy this backend only after the Angels Rest site that no longer stops at 40 products is live. There is no schema change.
+
+### Patch Changes
+
+- ec26cfb: Move the shared login server to Better Auth 1.7 and refresh the linked Google account
+  by its own id, which 1.7 requires. The generated API is unchanged; deploying the shared
+  Convex backend remains a separate step.
+- a285f44: Save only what changed when a blog post draft is edited. An unpublished draft is updated in
+  place instead of being copied on every save, so a much-edited post can still be permanently
+  deleted. Published versions are still never modified, and each save still returns a new
+  revision id. Adds the optional `latestSaveId` field to `contentRevisions`.
+- 7ac5998: A client search or tag filter looks through up to 500 clients in its first request instead of 50. Older clients appear at once and "continue search" is rarely needed. Installed admin versions need no change; deploying the shared Convex backend remains a separate step.
+- d7480f7: Stop counting wrong tries at an earlier gallery password once the photographer sets a new
+  one, so the new password works at once instead of after the 15-minute lockout. The generated
+  API is unchanged; deploying the shared Convex backend remains a separate step.
+- 26fef53: Save only what changed when a portfolio gallery draft is edited. An unpublished draft is
+  updated in place instead of being copied on every autosave; published versions are still
+  never modified, and each save still returns a new revision id. Adds the optional
+  `latestSaveId` field to `portfolioGalleryRevisions`.
+- fb839df: Build and check the package with TypeScript 6. The published API is unchanged.
+
 ## 7.0.1
 
 ### Patch Changes

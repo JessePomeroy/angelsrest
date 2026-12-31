@@ -1,5 +1,20 @@
 # @jessepomeroy/gallery-delivery
 
+## 0.6.0
+
+### Minor Changes
+
+- 9635ceb: Save straight to a chosen folder at any gallery size. `chooseGalleryDownloadRoute` now returns `folder` whenever the visitor chooses a location and the browser can save to a folder, also for a `tooLarge` plan. Before, a selection over 1 GB waited for one ZIP built on the server, and one over 2,000 files always failed.
+  
+  Browsers that cannot save to a folder, and downloads without a chosen location, still get the prepared ZIP. Hosts that tell visitors to expect a ZIP after choosing a location should check that wording.
+- 9635ceb: Save up to four photos at a time into a chosen folder. The first photo still downloads alone, so it is ready as early as before.
+  
+  Filenames, duplicate numbers and progress counts stay the same. Each photo resumes on its own after a dropped connection. When one fails, the photos before it still finish and the ones after it stop. Canceling stops all of them and removes their unfinished files.
+  
+  When a photo is answered with 408, 429, a server error or 403, it is asked for again a few times before the save stops.
+  
+  `onProgress` now also reports the first photo with `completed: 0`, and then photos in the order they finish, which can differ from the gallery order. `onConnection` reports a lost connection only while none of the photos is arriving.
+
 ## 0.5.0
 
 ### Minor Changes
