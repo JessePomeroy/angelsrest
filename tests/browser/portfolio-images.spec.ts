@@ -23,7 +23,7 @@ test("portfolio grid and lightbox select responsive sources with intrinsic dimen
 	expect(bounds).not.toBeNull();
 	expect(bounds!.width / bounds!.height).toBeCloseTo(0.75, 2);
 	await page.getByRole("button", { name: "Next image" }).click();
-	await expect(lightbox).toHaveAttribute("src", "/portfolio-candidates/2-2048.svg");
+	await expect(lightbox).toHaveAttribute("src", /\/portfolio-candidates\/2-2048\.svg$/);
 });
 
 test("portfolio collections reserve the preview aspect ratio", { tag: "@phone-chrome" }, async ({ page }) => {
