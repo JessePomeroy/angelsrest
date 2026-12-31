@@ -28,10 +28,10 @@ importers:
     dependencies:
       '@convex-dev/better-auth':
         specifier: ^0.13.1
-        version: 0.13.1(@standard-schema/spec@1.1.0)(better-auth@1.7.31(@opentelemetry/api@1.9.1)(@sveltejs/kit@2.70.4(@opentelemetry/api@1.9.1)(@sveltejs/vite-plugin-svelte@6.2.4(svelte@5.56.4)(vite@7.3.8(@types/node@25.6.0)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.23.16)(yaml@2.9.1)))(svelte@5.56.4)(typescript@5.9.3)(vite@7.3.8(@types/node@25.6.0)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.23.16)(yaml@2.9.1)))(react@19.2.7)(svelte@5.56.4)(vitest@4.1.12(@edge-runtime/vm@5.0.0)(@opentelemetry/api@1.9.1)(@types/node@25.6.0)(jsdom@29.1.1(@noble/hashes@2.4.0))(vite@7.3.8(@types/node@25.6.0)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.23.16)(yaml@2.9.1))))(convex@1.49.0(react@19.2.7))(prettier@3.9.10)(react@19.2.7)(typescript@5.9.3)
+        version: 0.13.1(@standard-schema/spec@1.1.0)(better-auth@1.7.31(@opentelemetry/api@1.9.1)(@sveltejs/kit@2.70.4(@opentelemetry/api@1.9.1)(@sveltejs/vite-plugin-svelte@6.2.4(svelte@5.63.0)(vite@7.3.8(@types/node@25.6.0)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.23.16)(yaml@2.9.1)))(svelte@5.63.0)(typescript@5.9.3)(vite@7.3.8(@types/node@25.6.0)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.23.16)(yaml@2.9.1)))(react@19.2.7)(svelte@5.63.0)(vitest@4.1.12(@edge-runtime/vm@5.0.0)(@opentelemetry/api@1.9.1)(@types/node@25.6.0)(jsdom@29.1.1(@noble/hashes@2.4.0))(vite@7.3.8(@types/node@25.6.0)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.23.16)(yaml@2.9.1))))(convex@1.49.0(react@19.2.7))(prettier@3.9.10)(react@19.2.7)(typescript@5.9.3)
       '@jessepomeroy/admin':
         specifier: 7.0.2
-        version: 7.0.2(@sveltejs/kit@2.70.4(@opentelemetry/api@1.9.1)(@sveltejs/vite-plugin-svelte@6.2.4(svelte@5.56.4)(vite@7.3.8(@types/node@25.6.0)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.23.16)(yaml@2.9.1)))(svelte@5.56.4)(typescript@5.9.3)(vite@7.3.8(@types/node@25.6.0)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.23.16)(yaml@2.9.1)))(convex-svelte@0.14.0(@sveltejs/kit@2.70.4(@opentelemetry/api@1.9.1)(@sveltejs/vite-plugin-svelte@6.2.4(svelte@5.56.4)(vite@7.3.8(@types/node@25.6.0)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.23.16)(yaml@2.9.1)))(svelte@5.56.4)(typescript@5.9.3)(vite@7.3.8(@types/node@25.6.0)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.23.16)(yaml@2.9.1)))(convex@1.49.0(react@19.2.7))(svelte@5.56.4)(zod@4.6.7))(convex@1.49.0(react@19.2.7))(resend@6.12.2)(svelte-dnd-action@0.9.69(svelte@5.56.4))(svelte@5.56.4)
+        version: 7.0.2(@sveltejs/kit@2.70.4(@opentelemetry/api@1.9.1)(@sveltejs/vite-plugin-svelte@6.2.4(svelte@5.63.0)(vite@7.3.8(@types/node@25.6.0)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.23.16)(yaml@2.9.1)))(svelte@5.63.0)(typescript@5.9.3)(vite@7.3.8(@types/node@25.6.0)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.23.16)(yaml@2.9.1)))(convex-svelte@0.14.0(@sveltejs/kit@2.70.4(@opentelemetry/api@1.9.1)(@sveltejs/vite-plugin-svelte@6.2.4(svelte@5.63.0)(vite@7.3.8(@types/node@25.6.0)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.23.16)(yaml@2.9.1)))(svelte@5.63.0)(typescript@5.9.3)(vite@7.3.8(@types/node@25.6.0)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.23.16)(yaml@2.9.1)))(convex@1.49.0(react@19.2.7))(svelte@5.63.0)(zod@4.6.7))(convex@1.49.0(react@19.2.7))(resend@6.12.2)(svelte-dnd-action@0.9.69(svelte@5.63.0))(svelte@5.63.0)
       '@jessepomeroy/gallery-delivery':
         specifier: workspace:^
         version: link:packages/gallery-delivery
@@ -40,28 +40,28 @@ importers:
         version: link:packages/print-catalog
       '@lucide/svelte':
         specifier: ^0.563.1
-        version: 0.563.1(svelte@5.56.4)
+        version: 0.563.1(svelte@5.63.0)
       '@mmailaender/convex-better-auth-svelte':
         specifier: ^0.8.0
-        version: 0.8.0(835f53204933b068537c0477eac01ba4)
+        version: 0.8.0(d600a9101e4cf3678cc4416b5c98f22b)
       '@sentry/node':
         specifier: ^10.62.0
         version: 10.62.0(@opentelemetry/core@2.8.0(@opentelemetry/api@1.9.1))(supports-color@11.0.0)
       '@sentry/sveltekit':
         specifier: ^10.62.0
-        version: 10.62.0(@opentelemetry/core@2.8.0(@opentelemetry/api@1.9.1))(@sveltejs/kit@2.70.4(@opentelemetry/api@1.9.1)(@sveltejs/vite-plugin-svelte@6.2.4(svelte@5.56.4)(vite@7.3.8(@types/node@25.6.0)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.23.16)(yaml@2.9.1)))(svelte@5.56.4)(typescript@5.9.3)(vite@7.3.8(@types/node@25.6.0)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.23.16)(yaml@2.9.1)))(rollup@4.67.4)(supports-color@11.0.0)(svelte@5.56.4)(vite@7.3.8(@types/node@25.6.0)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.23.16)(yaml@2.9.1))
+        version: 10.62.0(@opentelemetry/core@2.8.0(@opentelemetry/api@1.9.1))(@sveltejs/kit@2.70.4(@opentelemetry/api@1.9.1)(@sveltejs/vite-plugin-svelte@6.2.4(svelte@5.63.0)(vite@7.3.8(@types/node@25.6.0)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.23.16)(yaml@2.9.1)))(svelte@5.63.0)(typescript@5.9.3)(vite@7.3.8(@types/node@25.6.0)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.23.16)(yaml@2.9.1)))(rollup@4.67.4)(supports-color@11.0.0)(svelte@5.63.0)(vite@7.3.8(@types/node@25.6.0)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.23.16)(yaml@2.9.1))
       '@vercel/analytics':
         specifier: ^2.0.1
-        version: 2.0.1(@sveltejs/kit@2.70.4(@opentelemetry/api@1.9.1)(@sveltejs/vite-plugin-svelte@6.2.4(svelte@5.56.4)(vite@7.3.8(@types/node@25.6.0)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.23.16)(yaml@2.9.1)))(svelte@5.56.4)(typescript@5.9.3)(vite@7.3.8(@types/node@25.6.0)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.23.16)(yaml@2.9.1)))(react@19.2.7)(svelte@5.56.4)
+        version: 2.0.1(@sveltejs/kit@2.70.4(@opentelemetry/api@1.9.1)(@sveltejs/vite-plugin-svelte@6.2.4(svelte@5.63.0)(vite@7.3.8(@types/node@25.6.0)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.23.16)(yaml@2.9.1)))(svelte@5.63.0)(typescript@5.9.3)(vite@7.3.8(@types/node@25.6.0)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.23.16)(yaml@2.9.1)))(react@19.2.7)(svelte@5.63.0)
       better-auth:
         specifier: 1.7.31
-        version: 1.7.31(@opentelemetry/api@1.9.1)(@sveltejs/kit@2.70.4(@opentelemetry/api@1.9.1)(@sveltejs/vite-plugin-svelte@6.2.4(svelte@5.56.4)(vite@7.3.8(@types/node@25.6.0)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.23.16)(yaml@2.9.1)))(svelte@5.56.4)(typescript@5.9.3)(vite@7.3.8(@types/node@25.6.0)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.23.16)(yaml@2.9.1)))(react@19.2.7)(svelte@5.56.4)(vitest@4.1.12(@edge-runtime/vm@5.0.0)(@opentelemetry/api@1.9.1)(@types/node@25.6.0)(jsdom@29.1.1(@noble/hashes@2.4.0))(vite@7.3.8(@types/node@25.6.0)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.23.16)(yaml@2.9.1)))
+        version: 1.7.31(@opentelemetry/api@1.9.1)(@sveltejs/kit@2.70.4(@opentelemetry/api@1.9.1)(@sveltejs/vite-plugin-svelte@6.2.4(svelte@5.63.0)(vite@7.3.8(@types/node@25.6.0)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.23.16)(yaml@2.9.1)))(svelte@5.63.0)(typescript@5.9.3)(vite@7.3.8(@types/node@25.6.0)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.23.16)(yaml@2.9.1)))(react@19.2.7)(svelte@5.63.0)(vitest@4.1.12(@edge-runtime/vm@5.0.0)(@opentelemetry/api@1.9.1)(@types/node@25.6.0)(jsdom@29.1.1(@noble/hashes@2.4.0))(vite@7.3.8(@types/node@25.6.0)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.23.16)(yaml@2.9.1)))
       convex:
         specifier: ^1.49.0
         version: 1.49.0(react@19.2.7)
       convex-svelte:
         specifier: ^0.14.0
-        version: 0.14.0(@sveltejs/kit@2.70.4(@opentelemetry/api@1.9.1)(@sveltejs/vite-plugin-svelte@6.2.4(svelte@5.56.4)(vite@7.3.8(@types/node@25.6.0)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.23.16)(yaml@2.9.1)))(svelte@5.56.4)(typescript@5.9.3)(vite@7.3.8(@types/node@25.6.0)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.23.16)(yaml@2.9.1)))(convex@1.49.0(react@19.2.7))(svelte@5.56.4)(zod@4.6.7)
+        version: 0.14.0(@sveltejs/kit@2.70.4(@opentelemetry/api@1.9.1)(@sveltejs/vite-plugin-svelte@6.2.4(svelte@5.63.0)(vite@7.3.8(@types/node@25.6.0)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.23.16)(yaml@2.9.1)))(svelte@5.63.0)(typescript@5.9.3)(vite@7.3.8(@types/node@25.6.0)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.23.16)(yaml@2.9.1)))(convex@1.49.0(react@19.2.7))(svelte@5.63.0)(zod@4.6.7)
       image-dimensions:
         specifier: 2.5.1
         version: 2.5.1
@@ -82,7 +82,7 @@ importers:
         version: 11.0.0
       svelte-dnd-action:
         specifier: ^0.9.69
-        version: 0.9.69(svelte@5.56.4)
+        version: 0.9.69(svelte@5.63.0)
     devDependencies:
       '@biomejs/biome':
         specifier: ^2.4.13
@@ -101,13 +101,13 @@ importers:
         version: 1.59.1
       '@sveltejs/adapter-vercel':
         specifier: ^6.3.4
-        version: 6.3.4(@sveltejs/kit@2.70.4(@opentelemetry/api@1.9.1)(@sveltejs/vite-plugin-svelte@6.2.4(svelte@5.56.4)(vite@7.3.8(@types/node@25.6.0)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.23.16)(yaml@2.9.1)))(svelte@5.56.4)(typescript@5.9.3)(vite@7.3.8(@types/node@25.6.0)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.23.16)(yaml@2.9.1)))(rollup@4.67.4)(supports-color@11.0.0)
+        version: 6.3.4(@sveltejs/kit@2.70.4(@opentelemetry/api@1.9.1)(@sveltejs/vite-plugin-svelte@6.2.4(svelte@5.63.0)(vite@7.3.8(@types/node@25.6.0)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.23.16)(yaml@2.9.1)))(svelte@5.63.0)(typescript@5.9.3)(vite@7.3.8(@types/node@25.6.0)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.23.16)(yaml@2.9.1)))(rollup@4.67.4)(supports-color@11.0.0)
       '@sveltejs/kit':
         specifier: ^2.70.4
-        version: 2.70.4(@opentelemetry/api@1.9.1)(@sveltejs/vite-plugin-svelte@6.2.4(svelte@5.56.4)(vite@7.3.8(@types/node@25.6.0)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.23.16)(yaml@2.9.1)))(svelte@5.56.4)(typescript@5.9.3)(vite@7.3.8(@types/node@25.6.0)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.23.16)(yaml@2.9.1))
+        version: 2.70.4(@opentelemetry/api@1.9.1)(@sveltejs/vite-plugin-svelte@6.2.4(svelte@5.63.0)(vite@7.3.8(@types/node@25.6.0)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.23.16)(yaml@2.9.1)))(svelte@5.63.0)(typescript@5.9.3)(vite@7.3.8(@types/node@25.6.0)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.23.16)(yaml@2.9.1))
       '@sveltejs/vite-plugin-svelte':
         specifier: ^6.2.4
-        version: 6.2.4(svelte@5.56.4)(vite@7.3.8(@types/node@25.6.0)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.23.16)(yaml@2.9.1))
+        version: 6.2.4(svelte@5.63.0)(vite@7.3.8(@types/node@25.6.0)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.23.16)(yaml@2.9.1))
       '@types/node':
         specifier: ^25.6.0
         version: 25.6.0
@@ -127,11 +127,11 @@ importers:
         specifier: 1.86.0
         version: 1.86.0
       svelte:
-        specifier: ^5.56.4
-        version: 5.56.4
+        specifier: ^5.63.0
+        version: 5.63.0
       svelte-check:
         specifier: ^4.4.6
-        version: 4.4.7(picomatch@4.0.7)(svelte@5.56.4)(typescript@5.9.3)
+        version: 4.4.7(picomatch@4.0.7)(svelte@5.63.0)(typescript@5.9.3)
       tsx:
         specifier: ^4.23.16
         version: 4.23.16
@@ -1045,9 +1045,6 @@ packages:
     resolution: {integrity: sha512-bRISgCIjP20/tbWSPWMEi54QVPRZExkuD9lJL+UIxUKtwVJA8wW1Trb1jMs1RFXo1CBTNZ/5hpC9QvmKWdopKw==}
     engines: {node: '>=6.0.0'}
 
-  '@jridgewell/sourcemap-codec@1.5.5':
-    resolution: {integrity: sha512-cYQ9310grqxueWbl+WuIUIaiUaDcj7WOq5fVhEljNVgRfOUhY9fy2zTvfoqWsnebh8Sl70VScFbICvJnLKB0Og==}
-
   '@jridgewell/sourcemap-codec@1.6.0':
     resolution: {integrity: sha512-T7jf+5zgsZHwNJ4lvQ7/aezbyk0nNX+zJVWpmHA7VYsEx7a7qr5Rg5IbtJFqkgze5Y2sruq1RUY8Q837Od7iFw==}
 
@@ -1601,6 +1598,11 @@ packages:
     peerDependencies:
       acorn: ^8.9.0
 
+  '@sveltejs/acorn-typescript@1.0.13':
+    resolution: {integrity: sha512-wgKggnhZVL9Bfx1OaKKTrYY9BFRk6C8UAkQNUcIv1+llzYrIqy+RZm5HPKzn0NpEBvTVhTqB4kQyllZywsRBRQ==}
+    peerDependencies:
+      acorn: ^8.9.0
+
   '@sveltejs/adapter-vercel@6.3.4':
     resolution: {integrity: sha512-MxEgTqIlmNg4qy5Rz4vwDKs2vNUrsL+DjcfegUVr/spPWSvWrSYFTUPY7tLbHsi8RxdUqpxC9UN/yzkOzZeMGA==}
     engines: {node: '>=20.0'}
@@ -1647,17 +1649,11 @@ packages:
   '@types/deep-eql@4.0.2':
     resolution: {integrity: sha512-c9h9dVVMigMPc4bwTvC5dxqtqJZwQPePsWjPlpSOnojbor6pGqdk541lfA7AqFQr5pB1BRdq0juY9db81BwyFw==}
 
-  '@types/estree@1.0.10':
-    resolution: {integrity: sha512-lTyOMnOcmRBzdCv6/4zUZCrEhV0xrqQiUZBZtVcbmLHBXKLnN8q89v/wKRF/Q0HbwVsqbIG3o5HDoFl9sduM+g==}
-
-  '@types/estree@1.0.9':
-    resolution: {integrity: sha512-GhdPgy1el4/ImP05X05Uw4cw2/M93BCUmnEvWZNStlCzEKME4Fkk+YpoA5OiHNQmoS7Cafb8Xa3Pya8m1Qrzeg==}
+  '@types/estree@1.0.11':
+    resolution: {integrity: sha512-YBdNe5JcjYR0sPhJW1QIeRCmI11YhYvaRuGCs9+WCeTTb+Yhb2BE2XMe5/wAqF10FK5g3+q1PDhQABfT7aX0gg==}
 
   '@types/node@25.6.0':
     resolution: {integrity: sha512-+qIYRKdNYJwY3vRCZMdJbPLJAtGjQBudzZzdzwQYkEPQd+PJGixUL5QfvCLDaULoLv+RhT3LDkwEfKaAkgSmNQ==}
-
-  '@types/trusted-types@2.0.7':
-    resolution: {integrity: sha512-ScaPdn1dQczgbl0QFTeTOmVHFULt394XJgOQNoyVhZ6r2vLnMLJfBPd53SB52T/3G36VI1/g2MZaX0cwDuXsfw==}
 
   '@vercel/analytics@2.0.1':
     resolution: {integrity: sha512-MTQG6V9qQrt1tsDeF+2Uoo5aPjqbVPys1xvnIftXSJYG2SrwXRHnqEvVoYID7BTruDz4lCd2Z7rM1BdkUehk2g==}
@@ -1733,6 +1729,11 @@ packages:
 
   acorn@8.17.0:
     resolution: {integrity: sha512-xRQbDb9BnwDafYNn6Vwl839DYVjqXYb1XVGtWAZ1kcDc6iwAL4hg3B1dZlRiuENFeO2H53gFG3in621AdERVAg==}
+    engines: {node: '>=0.4.0'}
+    hasBin: true
+
+  acorn@8.19.2:
+    resolution: {integrity: sha512-UlXz1bm+5jr58+6wbIbp2doUeFW8j+aQzLQjdP5o3jymYJ4GzQcYgqEKrMXG+4GSaQ3UB6pF6TmtxQwLmLq6gA==}
     engines: {node: '>=0.4.0'}
     hasBin: true
 
@@ -1876,10 +1877,6 @@ packages:
   cjs-module-lexer@2.2.0:
     resolution: {integrity: sha512-4bHTS2YuzUvtoLjdy+98ykbNB5jS0+07EvFNXerqZQJ89F7DI6ET7OQo/HJuW6K0aVsKA9hj9/RVb2kQVOrPDQ==}
 
-  clsx@2.1.1:
-    resolution: {integrity: sha512-eYm0QWBtUrBWZWG0d386OGAw16Z995PiOVo2B7bjWSbHedGl5e0ZWaq65kOGgUSNesEIDkB9ISbTg/JK9dhCZA==}
-    engines: {node: '>=6'}
-
   common-tags@1.8.2:
     resolution: {integrity: sha512-gk/Z852D2Wtb//0I+kRFNKKE9dIIVirjoqPoA1wJU+XePVXZfGeBpk45+A1rKO4Q43prqWBNY/MiIeRLbPWUaA==}
     engines: {node: '>=4.0.0'}
@@ -1988,6 +1985,10 @@ packages:
   devalue@5.9.4:
     resolution: {integrity: sha512-sPAT4pztbu6586/hrhOnMKS17IJrvg12mXiSPSS3W5qDeN2RGgvZ0diZCm31dBbnevfVmujNO3IM2wrS4Y2Rhg==}
 
+  devalue@6.0.4:
+    resolution: {integrity: sha512-8L3d5HaKt6/wnWKRtwmJu7qrLM6YiGb6mxktIFfgjQzQzIAR5vAZdHioZv/252Pp4SN/xu47oxe7RlwoZzWTTA==}
+    engines: {node: '>=18'}
+
   dotenv@16.6.1:
     resolution: {integrity: sha512-uBq4egWHTcTt33a72vpSG0z3HnPuIl6NqYcTrKEg2azoEyl2hpW0zqlxysq2pK9HlDIHyHyakeYaYnSAwd8bow==}
     engines: {node: '>=12'}
@@ -2023,8 +2024,8 @@ packages:
     resolution: {integrity: sha512-Ap6G0WQwcU/LHsvLwON1fAQX9Zp0A2Y6Y/cJBl9r/JbW90Zyg4/zbG6zzKa2OTALELarYHmKu0GhpM5EO+7T0g==}
     engines: {node: '>=0.10'}
 
-  esrap@2.2.13:
-    resolution: {integrity: sha512-m8jH5hZgJE2RRUK/jjkGPcJEDAV+dYnZYFkosQaPTcE+Yw4xynXHOo6FUdwaWBtdR3b1MMa7wEDTSHeR2VWsGA==}
+  esrap@2.4.2:
+    resolution: {integrity: sha512-WpVZsWnSheHBy+fGrO/0duwnbe6ODZH1QyBbjupreSCJGojaBWRncrq+HVeIJ8eHQjEwSJg9hC4yPJyNVOrpqg==}
     peerDependencies:
       '@typescript-eslint/types': ^8.2.0
     peerDependenciesMeta:
@@ -2628,8 +2629,8 @@ packages:
     peerDependencies:
       svelte: '>=3.23.0 || ^5.0.0-next.0'
 
-  svelte@5.56.4:
-    resolution: {integrity: sha512-/d0QHehmRuJW8gVz395MTkPcPozxzdjBMBE8oEYGz8O3b9KTMzzQ9ZHJQLuFKOHOPQbU6kx/X4iid/EBBzH7iw==}
+  svelte@5.63.0:
+    resolution: {integrity: sha512-tCXMsu5zRW6DY8VEoHUhC+FQrrq9zNWW0/TijEaP4RJVYildSl2M5MwWtYyE+NPBS45/sI571jeT6OGDH5Ts5Q==}
     engines: {node: '>=18'}
 
   svix@1.90.0:
@@ -2883,8 +2884,8 @@ packages:
     resolution: {integrity: sha512-rVksvsnNCdJ/ohGc6xgPwyN8eheCxsiLM8mxuE/t/mOVqJewPuO1miLpTHQiRgTKCLexL4MeAFVagts7HmNZ2Q==}
     engines: {node: '>=10'}
 
-  zimmerframe@1.1.4:
-    resolution: {integrity: sha512-B58NGBEoc8Y9MWWCQGl/gq9xBCe4IiKM0a2x7GZdQKOW5Exr8S1W24J6OgM1njK8xCRGvAJIL/MxXHf6SkmQKQ==}
+  zimmerframe@1.1.5:
+    resolution: {integrity: sha512-msJxIvYDYcoNL+PJsu+7qmpDWsYmAxTY+2TNYXXF0hzBzBk0BMecOqDOG/EckUoKCuKwObfbugIl8QpqHDXeFA==}
 
   zod@4.6.7:
     resolution: {integrity: sha512-g8W2D2kU6a8untc053fX1uVBKzM7yqAxW/3zwk83+6RyF2+SKOuV+c0wBDhUwzV1PaGapmZH+rmcUzPf+3CGwg==}
@@ -2900,7 +2901,7 @@ snapshots:
 
   '@apm-js-collab/code-transformer@0.15.0':
     dependencies:
-      '@types/estree': 1.0.10
+      '@types/estree': 1.0.11
       astring: 1.9.0
       esquery: 1.7.0
       meriyah: 6.1.4
@@ -3242,10 +3243,10 @@ snapshots:
       fast-wrap-ansi: 0.2.2
       sisteransi: 1.0.5
 
-  '@convex-dev/better-auth@0.13.1(@standard-schema/spec@1.1.0)(better-auth@1.7.31(@opentelemetry/api@1.9.1)(@sveltejs/kit@2.70.4(@opentelemetry/api@1.9.1)(@sveltejs/vite-plugin-svelte@6.2.4(svelte@5.56.4)(vite@7.3.8(@types/node@25.6.0)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.23.16)(yaml@2.9.1)))(svelte@5.56.4)(typescript@5.9.3)(vite@7.3.8(@types/node@25.6.0)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.23.16)(yaml@2.9.1)))(react@19.2.7)(svelte@5.56.4)(vitest@4.1.12(@edge-runtime/vm@5.0.0)(@opentelemetry/api@1.9.1)(@types/node@25.6.0)(jsdom@29.1.1(@noble/hashes@2.4.0))(vite@7.3.8(@types/node@25.6.0)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.23.16)(yaml@2.9.1))))(convex@1.49.0(react@19.2.7))(prettier@3.9.10)(react@19.2.7)(typescript@5.9.3)':
+  '@convex-dev/better-auth@0.13.1(@standard-schema/spec@1.1.0)(better-auth@1.7.31(@opentelemetry/api@1.9.1)(@sveltejs/kit@2.70.4(@opentelemetry/api@1.9.1)(@sveltejs/vite-plugin-svelte@6.2.4(svelte@5.63.0)(vite@7.3.8(@types/node@25.6.0)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.23.16)(yaml@2.9.1)))(svelte@5.63.0)(typescript@5.9.3)(vite@7.3.8(@types/node@25.6.0)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.23.16)(yaml@2.9.1)))(react@19.2.7)(svelte@5.63.0)(vitest@4.1.12(@edge-runtime/vm@5.0.0)(@opentelemetry/api@1.9.1)(@types/node@25.6.0)(jsdom@29.1.1(@noble/hashes@2.4.0))(vite@7.3.8(@types/node@25.6.0)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.23.16)(yaml@2.9.1))))(convex@1.49.0(react@19.2.7))(prettier@3.9.10)(react@19.2.7)(typescript@5.9.3)':
     dependencies:
       '@better-fetch/fetch': 1.3.3
-      better-auth: 1.7.31(@opentelemetry/api@1.9.1)(@sveltejs/kit@2.70.4(@opentelemetry/api@1.9.1)(@sveltejs/vite-plugin-svelte@6.2.4(svelte@5.56.4)(vite@7.3.8(@types/node@25.6.0)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.23.16)(yaml@2.9.1)))(svelte@5.56.4)(typescript@5.9.3)(vite@7.3.8(@types/node@25.6.0)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.23.16)(yaml@2.9.1)))(react@19.2.7)(svelte@5.56.4)(vitest@4.1.12(@edge-runtime/vm@5.0.0)(@opentelemetry/api@1.9.1)(@types/node@25.6.0)(jsdom@29.1.1(@noble/hashes@2.4.0))(vite@7.3.8(@types/node@25.6.0)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.23.16)(yaml@2.9.1)))
+      better-auth: 1.7.31(@opentelemetry/api@1.9.1)(@sveltejs/kit@2.70.4(@opentelemetry/api@1.9.1)(@sveltejs/vite-plugin-svelte@6.2.4(svelte@5.63.0)(vite@7.3.8(@types/node@25.6.0)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.23.16)(yaml@2.9.1)))(svelte@5.63.0)(typescript@5.9.3)(vite@7.3.8(@types/node@25.6.0)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.23.16)(yaml@2.9.1)))(react@19.2.7)(svelte@5.63.0)(vitest@4.1.12(@edge-runtime/vm@5.0.0)(@opentelemetry/api@1.9.1)(@types/node@25.6.0)(jsdom@29.1.1(@noble/hashes@2.4.0))(vite@7.3.8(@types/node@25.6.0)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.23.16)(yaml@2.9.1)))
       common-tags: 1.8.2
       convex: 1.49.0(react@19.2.7)
       convex-helpers: 0.1.133(@standard-schema/spec@1.1.0)(convex@1.49.0(react@19.2.7))(prettier@3.9.10)(react@19.2.7)(typescript@5.9.3)(zod@4.6.7)
@@ -3567,11 +3568,11 @@ snapshots:
 
   '@isaacs/nonrecursive-glob-match@1.0.3': {}
 
-  '@jessepomeroy/admin@7.0.2(@sveltejs/kit@2.70.4(@opentelemetry/api@1.9.1)(@sveltejs/vite-plugin-svelte@6.2.4(svelte@5.56.4)(vite@7.3.8(@types/node@25.6.0)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.23.16)(yaml@2.9.1)))(svelte@5.56.4)(typescript@5.9.3)(vite@7.3.8(@types/node@25.6.0)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.23.16)(yaml@2.9.1)))(convex-svelte@0.14.0(@sveltejs/kit@2.70.4(@opentelemetry/api@1.9.1)(@sveltejs/vite-plugin-svelte@6.2.4(svelte@5.56.4)(vite@7.3.8(@types/node@25.6.0)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.23.16)(yaml@2.9.1)))(svelte@5.56.4)(typescript@5.9.3)(vite@7.3.8(@types/node@25.6.0)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.23.16)(yaml@2.9.1)))(convex@1.49.0(react@19.2.7))(svelte@5.56.4)(zod@4.6.7))(convex@1.49.0(react@19.2.7))(resend@6.12.2)(svelte-dnd-action@0.9.69(svelte@5.56.4))(svelte@5.56.4)':
+  '@jessepomeroy/admin@7.0.2(@sveltejs/kit@2.70.4(@opentelemetry/api@1.9.1)(@sveltejs/vite-plugin-svelte@6.2.4(svelte@5.63.0)(vite@7.3.8(@types/node@25.6.0)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.23.16)(yaml@2.9.1)))(svelte@5.63.0)(typescript@5.9.3)(vite@7.3.8(@types/node@25.6.0)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.23.16)(yaml@2.9.1)))(convex-svelte@0.14.0(@sveltejs/kit@2.70.4(@opentelemetry/api@1.9.1)(@sveltejs/vite-plugin-svelte@6.2.4(svelte@5.63.0)(vite@7.3.8(@types/node@25.6.0)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.23.16)(yaml@2.9.1)))(svelte@5.63.0)(typescript@5.9.3)(vite@7.3.8(@types/node@25.6.0)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.23.16)(yaml@2.9.1)))(convex@1.49.0(react@19.2.7))(svelte@5.63.0)(zod@4.6.7))(convex@1.49.0(react@19.2.7))(resend@6.12.2)(svelte-dnd-action@0.9.69(svelte@5.63.0))(svelte@5.63.0)':
     dependencies:
-      '@sveltejs/kit': 2.70.4(@opentelemetry/api@1.9.1)(@sveltejs/vite-plugin-svelte@6.2.4(svelte@5.56.4)(vite@7.3.8(@types/node@25.6.0)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.23.16)(yaml@2.9.1)))(svelte@5.56.4)(typescript@5.9.3)(vite@7.3.8(@types/node@25.6.0)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.23.16)(yaml@2.9.1))
+      '@sveltejs/kit': 2.70.4(@opentelemetry/api@1.9.1)(@sveltejs/vite-plugin-svelte@6.2.4(svelte@5.63.0)(vite@7.3.8(@types/node@25.6.0)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.23.16)(yaml@2.9.1)))(svelte@5.63.0)(typescript@5.9.3)(vite@7.3.8(@types/node@25.6.0)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.23.16)(yaml@2.9.1))
       convex: 1.49.0(react@19.2.7)
-      convex-svelte: 0.14.0(@sveltejs/kit@2.70.4(@opentelemetry/api@1.9.1)(@sveltejs/vite-plugin-svelte@6.2.4(svelte@5.56.4)(vite@7.3.8(@types/node@25.6.0)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.23.16)(yaml@2.9.1)))(svelte@5.56.4)(typescript@5.9.3)(vite@7.3.8(@types/node@25.6.0)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.23.16)(yaml@2.9.1)))(convex@1.49.0(react@19.2.7))(svelte@5.56.4)(zod@4.6.7)
+      convex-svelte: 0.14.0(@sveltejs/kit@2.70.4(@opentelemetry/api@1.9.1)(@sveltejs/vite-plugin-svelte@6.2.4(svelte@5.63.0)(vite@7.3.8(@types/node@25.6.0)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.23.16)(yaml@2.9.1)))(svelte@5.63.0)(typescript@5.9.3)(vite@7.3.8(@types/node@25.6.0)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.23.16)(yaml@2.9.1)))(convex@1.49.0(react@19.2.7))(svelte@5.63.0)(zod@4.6.7)
       prosemirror-commands: 1.7.2
       prosemirror-history: 1.5.0
       prosemirror-inputrules: 1.5.1
@@ -3581,12 +3582,12 @@ snapshots:
       prosemirror-state: 1.4.4
       prosemirror-view: 1.42.3
       resend: 6.12.2
-      svelte: 5.56.4
-      svelte-dnd-action: 0.9.69(svelte@5.56.4)
+      svelte: 5.63.0
+      svelte-dnd-action: 0.9.69(svelte@5.63.0)
 
   '@jridgewell/gen-mapping@0.3.13':
     dependencies:
-      '@jridgewell/sourcemap-codec': 1.5.5
+      '@jridgewell/sourcemap-codec': 1.6.0
       '@jridgewell/trace-mapping': 0.3.31
 
   '@jridgewell/remapping@2.3.5':
@@ -3596,8 +3597,6 @@ snapshots:
 
   '@jridgewell/resolve-uri@3.1.2': {}
 
-  '@jridgewell/sourcemap-codec@1.5.5': {}
-
   '@jridgewell/sourcemap-codec@1.6.0': {}
 
   '@jridgewell/trace-mapping@0.3.31':
@@ -3605,9 +3604,9 @@ snapshots:
       '@jridgewell/resolve-uri': 3.1.2
       '@jridgewell/sourcemap-codec': 1.6.0
 
-  '@lucide/svelte@0.563.1(svelte@5.56.4)':
+  '@lucide/svelte@0.563.1(svelte@5.63.0)':
     dependencies:
-      svelte: 5.56.4
+      svelte: 5.63.0
 
   '@manypkg/find-root@3.1.0':
     dependencies:
@@ -3637,14 +3636,14 @@ snapshots:
       - encoding
       - supports-color
 
-  '@mmailaender/convex-better-auth-svelte@0.8.0(835f53204933b068537c0477eac01ba4)':
+  '@mmailaender/convex-better-auth-svelte@0.8.0(d600a9101e4cf3678cc4416b5c98f22b)':
     dependencies:
-      '@convex-dev/better-auth': 0.13.1(@standard-schema/spec@1.1.0)(better-auth@1.7.31(@opentelemetry/api@1.9.1)(@sveltejs/kit@2.70.4(@opentelemetry/api@1.9.1)(@sveltejs/vite-plugin-svelte@6.2.4(svelte@5.56.4)(vite@7.3.8(@types/node@25.6.0)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.23.16)(yaml@2.9.1)))(svelte@5.56.4)(typescript@5.9.3)(vite@7.3.8(@types/node@25.6.0)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.23.16)(yaml@2.9.1)))(react@19.2.7)(svelte@5.56.4)(vitest@4.1.12(@edge-runtime/vm@5.0.0)(@opentelemetry/api@1.9.1)(@types/node@25.6.0)(jsdom@29.1.1(@noble/hashes@2.4.0))(vite@7.3.8(@types/node@25.6.0)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.23.16)(yaml@2.9.1))))(convex@1.49.0(react@19.2.7))(prettier@3.9.10)(react@19.2.7)(typescript@5.9.3)
-      better-auth: 1.7.31(@opentelemetry/api@1.9.1)(@sveltejs/kit@2.70.4(@opentelemetry/api@1.9.1)(@sveltejs/vite-plugin-svelte@6.2.4(svelte@5.56.4)(vite@7.3.8(@types/node@25.6.0)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.23.16)(yaml@2.9.1)))(svelte@5.56.4)(typescript@5.9.3)(vite@7.3.8(@types/node@25.6.0)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.23.16)(yaml@2.9.1)))(react@19.2.7)(svelte@5.56.4)(vitest@4.1.12(@edge-runtime/vm@5.0.0)(@opentelemetry/api@1.9.1)(@types/node@25.6.0)(jsdom@29.1.1(@noble/hashes@2.4.0))(vite@7.3.8(@types/node@25.6.0)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.23.16)(yaml@2.9.1)))
+      '@convex-dev/better-auth': 0.13.1(@standard-schema/spec@1.1.0)(better-auth@1.7.31(@opentelemetry/api@1.9.1)(@sveltejs/kit@2.70.4(@opentelemetry/api@1.9.1)(@sveltejs/vite-plugin-svelte@6.2.4(svelte@5.63.0)(vite@7.3.8(@types/node@25.6.0)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.23.16)(yaml@2.9.1)))(svelte@5.63.0)(typescript@5.9.3)(vite@7.3.8(@types/node@25.6.0)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.23.16)(yaml@2.9.1)))(react@19.2.7)(svelte@5.63.0)(vitest@4.1.12(@edge-runtime/vm@5.0.0)(@opentelemetry/api@1.9.1)(@types/node@25.6.0)(jsdom@29.1.1(@noble/hashes@2.4.0))(vite@7.3.8(@types/node@25.6.0)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.23.16)(yaml@2.9.1))))(convex@1.49.0(react@19.2.7))(prettier@3.9.10)(react@19.2.7)(typescript@5.9.3)
+      better-auth: 1.7.31(@opentelemetry/api@1.9.1)(@sveltejs/kit@2.70.4(@opentelemetry/api@1.9.1)(@sveltejs/vite-plugin-svelte@6.2.4(svelte@5.63.0)(vite@7.3.8(@types/node@25.6.0)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.23.16)(yaml@2.9.1)))(svelte@5.63.0)(typescript@5.9.3)(vite@7.3.8(@types/node@25.6.0)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.23.16)(yaml@2.9.1)))(react@19.2.7)(svelte@5.63.0)(vitest@4.1.12(@edge-runtime/vm@5.0.0)(@opentelemetry/api@1.9.1)(@types/node@25.6.0)(jsdom@29.1.1(@noble/hashes@2.4.0))(vite@7.3.8(@types/node@25.6.0)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.23.16)(yaml@2.9.1)))
       convex: 1.49.0(react@19.2.7)
-      convex-svelte: 0.14.0(@sveltejs/kit@2.70.4(@opentelemetry/api@1.9.1)(@sveltejs/vite-plugin-svelte@6.2.4(svelte@5.56.4)(vite@7.3.8(@types/node@25.6.0)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.23.16)(yaml@2.9.1)))(svelte@5.56.4)(typescript@5.9.3)(vite@7.3.8(@types/node@25.6.0)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.23.16)(yaml@2.9.1)))(convex@1.49.0(react@19.2.7))(svelte@5.56.4)(zod@4.6.7)
+      convex-svelte: 0.14.0(@sveltejs/kit@2.70.4(@opentelemetry/api@1.9.1)(@sveltejs/vite-plugin-svelte@6.2.4(svelte@5.63.0)(vite@7.3.8(@types/node@25.6.0)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.23.16)(yaml@2.9.1)))(svelte@5.63.0)(typescript@5.9.3)(vite@7.3.8(@types/node@25.6.0)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.23.16)(yaml@2.9.1)))(convex@1.49.0(react@19.2.7))(svelte@5.63.0)(zod@4.6.7)
       is-network-error: 1.3.2
-      svelte: 5.56.4
+      svelte: 5.63.0
 
   '@napi-rs/lzma-linux-x64-gnu@1.5.1':
     optional: true
@@ -3757,7 +3756,7 @@ snapshots:
 
   '@rollup/pluginutils@5.4.0(rollup@4.67.4)':
     dependencies:
-      '@types/estree': 1.0.10
+      '@types/estree': 1.0.11
       estree-walker: 2.0.2
       picomatch: 4.0.7
     optionalDependencies:
@@ -3992,22 +3991,22 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  '@sentry/svelte@10.62.0(svelte@5.56.4)':
+  '@sentry/svelte@10.62.0(svelte@5.63.0)':
     dependencies:
       '@sentry/browser': 10.62.0
       '@sentry/core': 10.62.0
       magic-string: 0.30.21
-      svelte: 5.56.4
+      svelte: 5.63.0
 
-  '@sentry/sveltekit@10.62.0(@opentelemetry/core@2.8.0(@opentelemetry/api@1.9.1))(@sveltejs/kit@2.70.4(@opentelemetry/api@1.9.1)(@sveltejs/vite-plugin-svelte@6.2.4(svelte@5.56.4)(vite@7.3.8(@types/node@25.6.0)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.23.16)(yaml@2.9.1)))(svelte@5.56.4)(typescript@5.9.3)(vite@7.3.8(@types/node@25.6.0)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.23.16)(yaml@2.9.1)))(rollup@4.67.4)(supports-color@11.0.0)(svelte@5.56.4)(vite@7.3.8(@types/node@25.6.0)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.23.16)(yaml@2.9.1))':
+  '@sentry/sveltekit@10.62.0(@opentelemetry/core@2.8.0(@opentelemetry/api@1.9.1))(@sveltejs/kit@2.70.4(@opentelemetry/api@1.9.1)(@sveltejs/vite-plugin-svelte@6.2.4(svelte@5.63.0)(vite@7.3.8(@types/node@25.6.0)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.23.16)(yaml@2.9.1)))(svelte@5.63.0)(typescript@5.9.3)(vite@7.3.8(@types/node@25.6.0)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.23.16)(yaml@2.9.1)))(rollup@4.67.4)(supports-color@11.0.0)(svelte@5.63.0)(vite@7.3.8(@types/node@25.6.0)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.23.16)(yaml@2.9.1))':
     dependencies:
       '@sentry/cloudflare': 10.62.0
       '@sentry/core': 10.62.0
       '@sentry/node': 10.62.0(@opentelemetry/core@2.8.0(@opentelemetry/api@1.9.1))(supports-color@11.0.0)
-      '@sentry/svelte': 10.62.0(svelte@5.56.4)
+      '@sentry/svelte': 10.62.0(svelte@5.63.0)
       '@sentry/vite-plugin': 5.3.0(rollup@4.67.4)(supports-color@11.0.0)
       '@sveltejs/acorn-typescript': 1.0.10(acorn@8.17.0)
-      '@sveltejs/kit': 2.70.4(@opentelemetry/api@1.9.1)(@sveltejs/vite-plugin-svelte@6.2.4(svelte@5.56.4)(vite@7.3.8(@types/node@25.6.0)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.23.16)(yaml@2.9.1)))(svelte@5.56.4)(typescript@5.9.3)(vite@7.3.8(@types/node@25.6.0)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.23.16)(yaml@2.9.1))
+      '@sveltejs/kit': 2.70.4(@opentelemetry/api@1.9.1)(@sveltejs/vite-plugin-svelte@6.2.4(svelte@5.63.0)(vite@7.3.8(@types/node@25.6.0)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.23.16)(yaml@2.9.1)))(svelte@5.63.0)(typescript@5.9.3)(vite@7.3.8(@types/node@25.6.0)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.23.16)(yaml@2.9.1))
       acorn: 8.17.0
       magic-string: 0.30.21
       sorcery: 1.0.0
@@ -4039,9 +4038,13 @@ snapshots:
     dependencies:
       acorn: 8.17.0
 
-  '@sveltejs/adapter-vercel@6.3.4(@sveltejs/kit@2.70.4(@opentelemetry/api@1.9.1)(@sveltejs/vite-plugin-svelte@6.2.4(svelte@5.56.4)(vite@7.3.8(@types/node@25.6.0)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.23.16)(yaml@2.9.1)))(svelte@5.56.4)(typescript@5.9.3)(vite@7.3.8(@types/node@25.6.0)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.23.16)(yaml@2.9.1)))(rollup@4.67.4)(supports-color@11.0.0)':
+  '@sveltejs/acorn-typescript@1.0.13(acorn@8.19.2)':
     dependencies:
-      '@sveltejs/kit': 2.70.4(@opentelemetry/api@1.9.1)(@sveltejs/vite-plugin-svelte@6.2.4(svelte@5.56.4)(vite@7.3.8(@types/node@25.6.0)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.23.16)(yaml@2.9.1)))(svelte@5.56.4)(typescript@5.9.3)(vite@7.3.8(@types/node@25.6.0)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.23.16)(yaml@2.9.1))
+      acorn: 8.19.2
+
+  '@sveltejs/adapter-vercel@6.3.4(@sveltejs/kit@2.70.4(@opentelemetry/api@1.9.1)(@sveltejs/vite-plugin-svelte@6.2.4(svelte@5.63.0)(vite@7.3.8(@types/node@25.6.0)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.23.16)(yaml@2.9.1)))(svelte@5.63.0)(typescript@5.9.3)(vite@7.3.8(@types/node@25.6.0)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.23.16)(yaml@2.9.1)))(rollup@4.67.4)(supports-color@11.0.0)':
+    dependencies:
+      '@sveltejs/kit': 2.70.4(@opentelemetry/api@1.9.1)(@sveltejs/vite-plugin-svelte@6.2.4(svelte@5.63.0)(vite@7.3.8(@types/node@25.6.0)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.23.16)(yaml@2.9.1)))(svelte@5.63.0)(typescript@5.9.3)(vite@7.3.8(@types/node@25.6.0)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.23.16)(yaml@2.9.1))
       '@vercel/nft': 1.10.2(rollup@4.67.4)(supports-color@11.0.0)
       esbuild: 0.28.1
     transitivePeerDependencies:
@@ -4049,11 +4052,11 @@ snapshots:
       - rollup
       - supports-color
 
-  '@sveltejs/kit@2.70.4(@opentelemetry/api@1.9.1)(@sveltejs/vite-plugin-svelte@6.2.4(svelte@5.56.4)(vite@7.3.8(@types/node@25.6.0)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.23.16)(yaml@2.9.1)))(svelte@5.56.4)(typescript@5.9.3)(vite@7.3.8(@types/node@25.6.0)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.23.16)(yaml@2.9.1))':
+  '@sveltejs/kit@2.70.4(@opentelemetry/api@1.9.1)(@sveltejs/vite-plugin-svelte@6.2.4(svelte@5.63.0)(vite@7.3.8(@types/node@25.6.0)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.23.16)(yaml@2.9.1)))(svelte@5.63.0)(typescript@5.9.3)(vite@7.3.8(@types/node@25.6.0)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.23.16)(yaml@2.9.1))':
     dependencies:
       '@standard-schema/spec': 1.1.0
       '@sveltejs/acorn-typescript': 1.0.10(acorn@8.17.0)
-      '@sveltejs/vite-plugin-svelte': 6.2.4(svelte@5.56.4)(vite@7.3.8(@types/node@25.6.0)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.23.16)(yaml@2.9.1))
+      '@sveltejs/vite-plugin-svelte': 6.2.4(svelte@5.63.0)(vite@7.3.8(@types/node@25.6.0)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.23.16)(yaml@2.9.1))
       '@types/cookie': 0.6.0
       acorn: 8.17.0
       cookie: 0.7.2
@@ -4064,26 +4067,26 @@ snapshots:
       mrmime: 2.0.1
       set-cookie-parser: 3.2.2
       sirv: 3.0.2
-      svelte: 5.56.4
+      svelte: 5.63.0
       vite: 7.3.8(@types/node@25.6.0)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.23.16)(yaml@2.9.1)
     optionalDependencies:
       '@opentelemetry/api': 1.9.1
       typescript: 5.9.3
 
-  '@sveltejs/vite-plugin-svelte-inspector@5.0.2(@sveltejs/vite-plugin-svelte@6.2.4(svelte@5.56.4)(vite@7.3.8(@types/node@25.6.0)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.23.16)(yaml@2.9.1)))(svelte@5.56.4)(vite@7.3.8(@types/node@25.6.0)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.23.16)(yaml@2.9.1))':
+  '@sveltejs/vite-plugin-svelte-inspector@5.0.2(@sveltejs/vite-plugin-svelte@6.2.4(svelte@5.63.0)(vite@7.3.8(@types/node@25.6.0)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.23.16)(yaml@2.9.1)))(svelte@5.63.0)(vite@7.3.8(@types/node@25.6.0)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.23.16)(yaml@2.9.1))':
     dependencies:
-      '@sveltejs/vite-plugin-svelte': 6.2.4(svelte@5.56.4)(vite@7.3.8(@types/node@25.6.0)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.23.16)(yaml@2.9.1))
+      '@sveltejs/vite-plugin-svelte': 6.2.4(svelte@5.63.0)(vite@7.3.8(@types/node@25.6.0)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.23.16)(yaml@2.9.1))
       obug: 2.1.1
-      svelte: 5.56.4
+      svelte: 5.63.0
       vite: 7.3.8(@types/node@25.6.0)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.23.16)(yaml@2.9.1)
 
-  '@sveltejs/vite-plugin-svelte@6.2.4(svelte@5.56.4)(vite@7.3.8(@types/node@25.6.0)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.23.16)(yaml@2.9.1))':
+  '@sveltejs/vite-plugin-svelte@6.2.4(svelte@5.63.0)(vite@7.3.8(@types/node@25.6.0)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.23.16)(yaml@2.9.1))':
     dependencies:
-      '@sveltejs/vite-plugin-svelte-inspector': 5.0.2(@sveltejs/vite-plugin-svelte@6.2.4(svelte@5.56.4)(vite@7.3.8(@types/node@25.6.0)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.23.16)(yaml@2.9.1)))(svelte@5.56.4)(vite@7.3.8(@types/node@25.6.0)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.23.16)(yaml@2.9.1))
+      '@sveltejs/vite-plugin-svelte-inspector': 5.0.2(@sveltejs/vite-plugin-svelte@6.2.4(svelte@5.63.0)(vite@7.3.8(@types/node@25.6.0)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.23.16)(yaml@2.9.1)))(svelte@5.63.0)(vite@7.3.8(@types/node@25.6.0)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.23.16)(yaml@2.9.1))
       deepmerge: 4.3.1
       magic-string: 0.30.21
       obug: 2.1.1
-      svelte: 5.56.4
+      svelte: 5.63.0
       vite: 7.3.8(@types/node@25.6.0)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.23.16)(yaml@2.9.1)
       vitefu: 1.1.3(vite@7.3.8(@types/node@25.6.0)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.23.16)(yaml@2.9.1))
 
@@ -4096,28 +4099,24 @@ snapshots:
 
   '@types/deep-eql@4.0.2': {}
 
-  '@types/estree@1.0.10': {}
-
-  '@types/estree@1.0.9': {}
+  '@types/estree@1.0.11': {}
 
   '@types/node@25.6.0':
     dependencies:
       undici-types: 7.19.2
 
-  '@types/trusted-types@2.0.7': {}
-
-  '@vercel/analytics@2.0.1(@sveltejs/kit@2.70.4(@opentelemetry/api@1.9.1)(@sveltejs/vite-plugin-svelte@6.2.4(svelte@5.56.4)(vite@7.3.8(@types/node@25.6.0)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.23.16)(yaml@2.9.1)))(svelte@5.56.4)(typescript@5.9.3)(vite@7.3.8(@types/node@25.6.0)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.23.16)(yaml@2.9.1)))(react@19.2.7)(svelte@5.56.4)':
+  '@vercel/analytics@2.0.1(@sveltejs/kit@2.70.4(@opentelemetry/api@1.9.1)(@sveltejs/vite-plugin-svelte@6.2.4(svelte@5.63.0)(vite@7.3.8(@types/node@25.6.0)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.23.16)(yaml@2.9.1)))(svelte@5.63.0)(typescript@5.9.3)(vite@7.3.8(@types/node@25.6.0)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.23.16)(yaml@2.9.1)))(react@19.2.7)(svelte@5.63.0)':
     optionalDependencies:
-      '@sveltejs/kit': 2.70.4(@opentelemetry/api@1.9.1)(@sveltejs/vite-plugin-svelte@6.2.4(svelte@5.56.4)(vite@7.3.8(@types/node@25.6.0)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.23.16)(yaml@2.9.1)))(svelte@5.56.4)(typescript@5.9.3)(vite@7.3.8(@types/node@25.6.0)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.23.16)(yaml@2.9.1))
+      '@sveltejs/kit': 2.70.4(@opentelemetry/api@1.9.1)(@sveltejs/vite-plugin-svelte@6.2.4(svelte@5.63.0)(vite@7.3.8(@types/node@25.6.0)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.23.16)(yaml@2.9.1)))(svelte@5.63.0)(typescript@5.9.3)(vite@7.3.8(@types/node@25.6.0)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.23.16)(yaml@2.9.1))
       react: 19.2.7
-      svelte: 5.56.4
+      svelte: 5.63.0
 
   '@vercel/nft@1.10.2(rollup@4.67.4)(supports-color@11.0.0)':
     dependencies:
       '@mapbox/node-pre-gyp': 2.0.3(supports-color@11.0.0)
       '@rollup/pluginutils': 5.4.0(rollup@4.67.4)
-      acorn: 8.17.0
-      acorn-import-attributes: 1.9.5(acorn@8.17.0)
+      acorn: 8.19.2
+      acorn-import-attributes: 1.9.5(acorn@8.19.2)
       async-sema: 3.1.1
       bindings: 1.5.0
       estree-walker: 2.0.2
@@ -4174,11 +4173,13 @@ snapshots:
 
   abbrev@3.0.1: {}
 
-  acorn-import-attributes@1.9.5(acorn@8.17.0):
+  acorn-import-attributes@1.9.5(acorn@8.19.2):
     dependencies:
-      acorn: 8.17.0
+      acorn: 8.19.2
 
   acorn@8.17.0: {}
+
+  acorn@8.19.2: {}
 
   agent-base@6.0.2(supports-color@11.0.0):
     dependencies:
@@ -4202,7 +4203,7 @@ snapshots:
 
   baseline-browser-mapping@2.11.20: {}
 
-  better-auth@1.7.31(@opentelemetry/api@1.9.1)(@sveltejs/kit@2.70.4(@opentelemetry/api@1.9.1)(@sveltejs/vite-plugin-svelte@6.2.4(svelte@5.56.4)(vite@7.3.8(@types/node@25.6.0)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.23.16)(yaml@2.9.1)))(svelte@5.56.4)(typescript@5.9.3)(vite@7.3.8(@types/node@25.6.0)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.23.16)(yaml@2.9.1)))(react@19.2.7)(svelte@5.56.4)(vitest@4.1.12(@edge-runtime/vm@5.0.0)(@opentelemetry/api@1.9.1)(@types/node@25.6.0)(jsdom@29.1.1(@noble/hashes@2.4.0))(vite@7.3.8(@types/node@25.6.0)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.23.16)(yaml@2.9.1))):
+  better-auth@1.7.31(@opentelemetry/api@1.9.1)(@sveltejs/kit@2.70.4(@opentelemetry/api@1.9.1)(@sveltejs/vite-plugin-svelte@6.2.4(svelte@5.63.0)(vite@7.3.8(@types/node@25.6.0)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.23.16)(yaml@2.9.1)))(svelte@5.63.0)(typescript@5.9.3)(vite@7.3.8(@types/node@25.6.0)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.23.16)(yaml@2.9.1)))(react@19.2.7)(svelte@5.63.0)(vitest@4.1.12(@edge-runtime/vm@5.0.0)(@opentelemetry/api@1.9.1)(@types/node@25.6.0)(jsdom@29.1.1(@noble/hashes@2.4.0))(vite@7.3.8(@types/node@25.6.0)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.23.16)(yaml@2.9.1))):
     dependencies:
       '@better-auth/core': 1.7.31(@better-auth/utils@0.5.3)(@better-fetch/fetch@1.3.3)(@opentelemetry/api@1.9.1)(better-call@1.4.6(zod@4.6.7))(jose@6.2.15)(kysely@0.29.8)(nanostores@1.5.5)
       '@better-auth/drizzle-adapter': 1.7.31(@better-auth/core@1.7.31(@better-auth/utils@0.5.3)(@better-fetch/fetch@1.3.3)(@opentelemetry/api@1.9.1)(better-call@1.4.6(zod@4.6.7))(jose@6.2.15)(kysely@0.29.8)(nanostores@1.5.5))(@better-auth/utils@0.5.3)
@@ -4222,9 +4223,9 @@ snapshots:
       nanostores: 1.5.5
       zod: 4.6.7
     optionalDependencies:
-      '@sveltejs/kit': 2.70.4(@opentelemetry/api@1.9.1)(@sveltejs/vite-plugin-svelte@6.2.4(svelte@5.56.4)(vite@7.3.8(@types/node@25.6.0)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.23.16)(yaml@2.9.1)))(svelte@5.56.4)(typescript@5.9.3)(vite@7.3.8(@types/node@25.6.0)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.23.16)(yaml@2.9.1))
+      '@sveltejs/kit': 2.70.4(@opentelemetry/api@1.9.1)(@sveltejs/vite-plugin-svelte@6.2.4(svelte@5.63.0)(vite@7.3.8(@types/node@25.6.0)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.23.16)(yaml@2.9.1)))(svelte@5.63.0)(typescript@5.9.3)(vite@7.3.8(@types/node@25.6.0)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.23.16)(yaml@2.9.1))
       react: 19.2.7
-      svelte: 5.56.4
+      svelte: 5.63.0
       vitest: 4.1.12(@edge-runtime/vm@5.0.0)(@opentelemetry/api@1.9.1)(@types/node@25.6.0)(jsdom@29.1.1(@noble/hashes@2.4.0))(vite@7.3.8(@types/node@25.6.0)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.23.16)(yaml@2.9.1))
     transitivePeerDependencies:
       - '@opentelemetry/api'
@@ -4272,8 +4273,6 @@ snapshots:
 
   cjs-module-lexer@2.2.0: {}
 
-  clsx@2.1.1: {}
-
   common-tags@1.8.2: {}
 
   consola@3.4.2: {}
@@ -4290,12 +4289,12 @@ snapshots:
       typescript: 5.9.3
       zod: 4.6.7
 
-  convex-svelte@0.14.0(@sveltejs/kit@2.70.4(@opentelemetry/api@1.9.1)(@sveltejs/vite-plugin-svelte@6.2.4(svelte@5.56.4)(vite@7.3.8(@types/node@25.6.0)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.23.16)(yaml@2.9.1)))(svelte@5.56.4)(typescript@5.9.3)(vite@7.3.8(@types/node@25.6.0)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.23.16)(yaml@2.9.1)))(convex@1.49.0(react@19.2.7))(svelte@5.56.4)(zod@4.6.7):
+  convex-svelte@0.14.0(@sveltejs/kit@2.70.4(@opentelemetry/api@1.9.1)(@sveltejs/vite-plugin-svelte@6.2.4(svelte@5.63.0)(vite@7.3.8(@types/node@25.6.0)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.23.16)(yaml@2.9.1)))(svelte@5.63.0)(typescript@5.9.3)(vite@7.3.8(@types/node@25.6.0)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.23.16)(yaml@2.9.1)))(convex@1.49.0(react@19.2.7))(svelte@5.63.0)(zod@4.6.7):
     dependencies:
       convex: 1.49.0(react@19.2.7)
       esm-env: 1.2.2
-      runed: 0.37.1(@sveltejs/kit@2.70.4(@opentelemetry/api@1.9.1)(@sveltejs/vite-plugin-svelte@6.2.4(svelte@5.56.4)(vite@7.3.8(@types/node@25.6.0)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.23.16)(yaml@2.9.1)))(svelte@5.56.4)(typescript@5.9.3)(vite@7.3.8(@types/node@25.6.0)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.23.16)(yaml@2.9.1)))(svelte@5.56.4)(zod@4.6.7)
-      svelte: 5.56.4
+      runed: 0.37.1(@sveltejs/kit@2.70.4(@opentelemetry/api@1.9.1)(@sveltejs/vite-plugin-svelte@6.2.4(svelte@5.63.0)(vite@7.3.8(@types/node@25.6.0)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.23.16)(yaml@2.9.1)))(svelte@5.63.0)(typescript@5.9.3)(vite@7.3.8(@types/node@25.6.0)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.23.16)(yaml@2.9.1)))(svelte@5.63.0)(zod@4.6.7)
+      svelte: 5.63.0
     transitivePeerDependencies:
       - '@sveltejs/kit'
       - zod
@@ -4346,6 +4345,8 @@ snapshots:
   detect-libc@2.1.2: {}
 
   devalue@5.9.4: {}
+
+  devalue@6.0.4: {}
 
   dotenv@16.6.1: {}
 
@@ -4421,9 +4422,9 @@ snapshots:
     dependencies:
       estraverse: 5.3.0
 
-  esrap@2.2.13:
+  esrap@2.4.2:
     dependencies:
-      '@jridgewell/sourcemap-codec': 1.5.5
+      '@jridgewell/sourcemap-codec': 1.6.0
 
   estraverse@5.3.0: {}
 
@@ -4431,7 +4432,7 @@ snapshots:
 
   estree-walker@3.0.3:
     dependencies:
-      '@types/estree': 1.0.10
+      '@types/estree': 1.0.11
 
   expect-type@1.4.0: {}
 
@@ -4506,8 +4507,8 @@ snapshots:
 
   import-in-the-middle@3.2.0:
     dependencies:
-      acorn: 8.17.0
-      acorn-import-attributes: 1.9.5(acorn@8.17.0)
+      acorn: 8.19.2
+      acorn-import-attributes: 1.9.5(acorn@8.19.2)
       cjs-module-lexer: 2.2.0
       module-details-from-path: 1.0.4
 
@@ -4519,7 +4520,7 @@ snapshots:
 
   is-reference@3.0.3:
     dependencies:
-      '@types/estree': 1.0.9
+      '@types/estree': 1.0.11
 
   isexe@2.0.0: {}
 
@@ -4840,7 +4841,7 @@ snapshots:
 
   rollup@4.67.4:
     dependencies:
-      '@types/estree': 1.0.10
+      '@types/estree': 1.0.11
     optionalDependencies:
       '@napi-rs/lzma-linux-x64-gnu': 1.5.1
       '@rollup/rollup-android-arm-eabi': 4.67.4
@@ -4875,14 +4876,14 @@ snapshots:
 
   rou3@0.9.2: {}
 
-  runed@0.37.1(@sveltejs/kit@2.70.4(@opentelemetry/api@1.9.1)(@sveltejs/vite-plugin-svelte@6.2.4(svelte@5.56.4)(vite@7.3.8(@types/node@25.6.0)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.23.16)(yaml@2.9.1)))(svelte@5.56.4)(typescript@5.9.3)(vite@7.3.8(@types/node@25.6.0)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.23.16)(yaml@2.9.1)))(svelte@5.56.4)(zod@4.6.7):
+  runed@0.37.1(@sveltejs/kit@2.70.4(@opentelemetry/api@1.9.1)(@sveltejs/vite-plugin-svelte@6.2.4(svelte@5.63.0)(vite@7.3.8(@types/node@25.6.0)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.23.16)(yaml@2.9.1)))(svelte@5.63.0)(typescript@5.9.3)(vite@7.3.8(@types/node@25.6.0)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.23.16)(yaml@2.9.1)))(svelte@5.63.0)(zod@4.6.7):
     dependencies:
       dequal: 2.0.3
       esm-env: 1.2.2
       lz-string: 1.5.0
-      svelte: 5.56.4
+      svelte: 5.63.0
     optionalDependencies:
-      '@sveltejs/kit': 2.70.4(@opentelemetry/api@1.9.1)(@sveltejs/vite-plugin-svelte@6.2.4(svelte@5.56.4)(vite@7.3.8(@types/node@25.6.0)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.23.16)(yaml@2.9.1)))(svelte@5.56.4)(typescript@5.9.3)(vite@7.3.8(@types/node@25.6.0)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.23.16)(yaml@2.9.1))
+      '@sveltejs/kit': 2.70.4(@opentelemetry/api@1.9.1)(@sveltejs/vite-plugin-svelte@6.2.4(svelte@5.63.0)(vite@7.3.8(@types/node@25.6.0)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.23.16)(yaml@2.9.1)))(svelte@5.63.0)(typescript@5.9.3)(vite@7.3.8(@types/node@25.6.0)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.23.16)(yaml@2.9.1))
       zod: 4.6.7
 
   sade@1.8.1:
@@ -4975,40 +4976,38 @@ snapshots:
 
   supports-color@11.0.0: {}
 
-  svelte-check@4.4.7(picomatch@4.0.7)(svelte@5.56.4)(typescript@5.9.3):
+  svelte-check@4.4.7(picomatch@4.0.7)(svelte@5.63.0)(typescript@5.9.3):
     dependencies:
       '@jridgewell/trace-mapping': 0.3.31
       chokidar: 4.0.3
       fdir: 6.5.0(picomatch@4.0.7)
       picocolors: 1.1.1
       sade: 1.8.1
-      svelte: 5.56.4
+      svelte: 5.63.0
       typescript: 5.9.3
     transitivePeerDependencies:
       - picomatch
 
-  svelte-dnd-action@0.9.69(svelte@5.56.4):
+  svelte-dnd-action@0.9.69(svelte@5.63.0):
     dependencies:
-      svelte: 5.56.4
+      svelte: 5.63.0
 
-  svelte@5.56.4:
+  svelte@5.63.0:
     dependencies:
       '@jridgewell/remapping': 2.3.5
-      '@jridgewell/sourcemap-codec': 1.5.5
-      '@sveltejs/acorn-typescript': 1.0.10(acorn@8.17.0)
-      '@types/estree': 1.0.9
-      '@types/trusted-types': 2.0.7
-      acorn: 8.17.0
+      '@jridgewell/sourcemap-codec': 1.6.0
+      '@sveltejs/acorn-typescript': 1.0.13(acorn@8.19.2)
+      '@types/estree': 1.0.11
+      acorn: 8.19.2
       aria-query: 5.3.1
       axobject-query: 4.1.0
-      clsx: 2.1.1
-      devalue: 5.9.4
+      devalue: 6.0.4
       esm-env: 1.2.2
-      esrap: 2.2.13
+      esrap: 2.4.2
       is-reference: 3.0.3
       locate-character: 3.0.0
       magic-string: 0.30.21
-      zimmerframe: 1.1.4
+      zimmerframe: 1.1.5
     transitivePeerDependencies:
       - '@typescript-eslint/types'
 
@@ -5190,6 +5189,6 @@ snapshots:
 
   yocto-queue@0.1.0: {}
 
-  zimmerframe@1.1.4: {}
+  zimmerframe@1.1.5: {}
 
   zod@4.6.7: {}
