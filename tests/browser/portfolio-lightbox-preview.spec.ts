@@ -137,6 +137,14 @@ test("a next photo without a small file loads at once, so a quick swipe does not
 	expect(photos.large().filter((photo) => photo === "3")).toHaveLength(1);
 });
 
+test("a small file whose height the browser rounds down is still used", async ({ page, photos }) => {
+	// Reported as 90 x 119, for a photo that is 90 x 120.02 at that size.
+	photos.smallHeight = 424;
+	await openGallery(page, photos);
+	await page.locator(".image-grid button").nth(1).click();
+	await expect.poll(() => shown(page)).toMatch(/^2-(320|768)$/);
+});
+
 for (const [name, change] of [
 	["has other proportions", { smallHeight: 320 }],
 	["never loaded", { missing: /-(320|768)$/ }],
