@@ -29,7 +29,7 @@ export const createDraft = mutation({
 	handler: async (ctx, args) => await createPostDraft(ctx, args),
 });
 
-/** Save one immutable, conflict-checked Post graph revision. */
+/** Save one conflict-checked Post graph. An unpublished draft is updated in place. */
 export const saveDraft = mutation({
 	args: {
 		documentId: v.id("contentDocuments"),
@@ -49,7 +49,7 @@ export const publish = mutation({
 	handler: async (ctx, args) => await publishPostDraft(ctx, args),
 });
 
-/** Clear only the exact active draft pointer while retaining immutable rows. */
+/** Clear only the exact active draft pointer while retaining its rows. */
 export const discardDraft = mutation({
 	args: {
 		documentId: v.id("contentDocuments"),

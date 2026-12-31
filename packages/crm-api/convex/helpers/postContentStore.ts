@@ -1,3 +1,5 @@
+import type { WithoutSystemFields } from "convex/server";
+import { compareValues } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { requireDocumentSiteAdmin, requireSiteAdmin } from "../authHelpers";
@@ -6,8 +8,12 @@ import {
 	asPostRevisionPayload,
 	assertPostDocument,
 	assertPostRevisionOwnership,
+	canUpdateDraftInPlace,
+	contentRevisionId,
+	getPostRevision,
 	listPostDocuments,
 	loadPostRevision,
+	loadPostRows,
 	preparePostDraftRevision,
 	requirePostDraftRelations,
 	validatePostDocumentKey,
@@ -74,137 +80,186 @@ async function getDocumentByKey(
 		.unique();
 }
 
-async function insertPostRevision(
+/** Every row a revision stores beside its header, each list in display order. */
+function postRevisionRows(
+	document: Doc<"contentDocuments">,
+	revisionId: Id<"contentRevisions">,
+	draft: PostDraft,
+) {
+	const { siteUrl, _id: documentId } = document;
+	const owner = { siteUrl, documentId, revisionId };
+	const reference = { siteUrl, fromDocumentId: documentId, fromRevisionId: revisionId };
+	const bodyImages = draft.body.blocks.filter((block) => block.type === "image");
+	const technicalItems = (field: "equipment" | "material", items: PostDraft["equipment"]) =>
+		items.map((item, order) => ({
+			...owner,
+			field,
+			itemKey: item.key,
+			order,
+			label: item.label,
+			details: item.details,
+		}));
+	return {
+		blocks: draft.body.blocks.map((block, order) => ({
+			...owner,
+			blockKey: block.key,
+			order,
+			block: block.type === "image"
+				? { type: "image" as const, key: block.key, placementKey: block.key }
+				: block,
+		})),
+		media: [
+			...bodyImages.map((image, order) => ({
+				...owner,
+				assetId: image.assetId as Id<"mediaAssets">,
+				placementKey: image.key,
+				role: "body" as const,
+				order,
+				altText: image.altText,
+				caption: image.caption,
+			})),
+			...(draft.mainImage
+				? [{
+					...owner,
+					assetId: draft.mainImage.assetId,
+					placementKey: draft.mainImage.key,
+					role: "main" as const,
+					order: 0,
+					altText: draft.mainImage.altText,
+					caption: draft.mainImage.caption,
+				}]
+				: []),
+		],
+		references: [
+			...(draft.authorDocumentId
+				? [{
+					...reference,
+					toDocumentId: draft.authorDocumentId,
+					field: "author" as const,
+					referenceKey: "author",
+					order: 0,
+				}]
+				: []),
+			...draft.categories.map((category, order) => ({
+				...reference,
+				toDocumentId: category.documentId,
+				field: "category" as const,
+				referenceKey: category.key,
+				order,
+			})),
+		],
+		technicalItems: [
+			...technicalItems("equipment", draft.equipment),
+			...technicalItems("material", draft.materials),
+		],
+	};
+}
+
+/** Make the stored rows equal `next`, writing only the ones that differ. */
+async function writeChangedRows<
+	Table extends
+		| "contentBlocks"
+		| "contentMediaPlacements"
+		| "contentReferences"
+		| "contentPostTechnicalItems",
+>(
+	ctx: MutationCtx,
+	table: Table,
+	stored: Doc<Table>[],
+	next: WithoutSystemFields<Doc<Table>>[],
+	identity: (row: Doc<Table> | WithoutSystemFields<Doc<Table>>) => string,
+) {
+	const storedByIdentity = new Map(stored.map((row) => [identity(row), row]));
+	const kept = new Set<Id<Table>>();
+	for (const row of next) {
+		const current = storedByIdentity.get(identity(row));
+		if (!current) {
+			await ctx.db.insert(table, row);
+			continue;
+		}
+		kept.add(current._id);
+		const fields = Object.keys(row) as (keyof typeof row)[];
+		if (fields.some((field) => compareValues(row[field], current[field]) !== 0)) {
+			await ctx.db.patch(table, current._id, row);
+		}
+	}
+	for (const row of stored) if (!kept.has(row._id)) await ctx.db.delete(row._id);
+}
+
+/** Store one saved graph: as a new revision, or over `editableDraft` when it may change. */
+async function storePostRevision(
 	ctx: MutationCtx,
 	document: Doc<"contentDocuments">,
 	prepared: Awaited<ReturnType<typeof preparePostDraftRevision>>,
 	writer: PostDraftWriter,
+	editableDraft: Doc<"contentRevisions"> | null,
 ) {
 	const { draft, checksum, payload } = prepared;
+	const saved = { payload, checksum, createdAt: writer.now, createdBy: writer.actor };
 	const revisionId = await ctx.db.insert("contentRevisions", {
 		siteUrl: document.siteUrl,
 		documentId: document._id,
 		kind: "post",
 		schemaVersion: 1,
-		payload,
 		source: writer.source,
 		...contentRevisionProvenanceFields(writer),
-		checksum,
-		createdAt: writer.now,
-		createdBy: writer.actor,
+		...saved,
 	});
+	const storedRevisionId = editableDraft?._id ?? revisionId;
+	await ctx.db.patch(storedRevisionId, editableDraft
+		? { ...saved, latestSaveId: revisionId }
+		: { latestSaveId: revisionId });
+	// An in-place save needs only the new id, so other open editors see a conflict.
+	if (editableDraft) await ctx.db.delete(revisionId);
 
-	let bodyMediaOrder = 0;
-	for (const [order, block] of draft.body.blocks.entries()) {
-		if (block.type === "image") {
-			await ctx.db.insert("contentBlocks", {
-				siteUrl: document.siteUrl,
-				documentId: document._id,
-				revisionId,
-				blockKey: block.key,
-				order,
-				block: {
-					type: "image",
-					key: block.key,
-					placementKey: block.key,
-				},
-			});
-			await ctx.db.insert("contentMediaPlacements", {
-				siteUrl: document.siteUrl,
-				documentId: document._id,
-				revisionId,
-				assetId: block.assetId as Id<"mediaAssets">,
-				placementKey: block.key,
-				role: "body",
-				order: bodyMediaOrder,
-				altText: block.altText,
-				caption: block.caption,
-			});
-			bodyMediaOrder += 1;
-			continue;
-		}
-		await ctx.db.insert("contentBlocks", {
-			siteUrl: document.siteUrl,
-			documentId: document._id,
-			revisionId,
-			blockKey: block.key,
-			order,
-			block,
-		});
-	}
-	if (draft.mainImage) {
-		await ctx.db.insert("contentMediaPlacements", {
-			siteUrl: document.siteUrl,
-			documentId: document._id,
-			revisionId,
-			assetId: draft.mainImage.assetId,
-			placementKey: draft.mainImage.key,
-			role: "main",
-			order: 0,
-			altText: draft.mainImage.altText,
-			caption: draft.mainImage.caption,
-		});
-	}
-	if (draft.authorDocumentId) {
-		await ctx.db.insert("contentReferences", {
-			siteUrl: document.siteUrl,
-			fromDocumentId: document._id,
-			fromRevisionId: revisionId,
-			toDocumentId: draft.authorDocumentId,
-			field: "author",
-			referenceKey: "author",
-			order: 0,
-		});
-	}
-	for (const [order, category] of draft.categories.entries()) {
-		await ctx.db.insert("contentReferences", {
-			siteUrl: document.siteUrl,
-			fromDocumentId: document._id,
-			fromRevisionId: revisionId,
-			toDocumentId: category.documentId,
-			field: "category",
-			referenceKey: category.key,
-			order,
-		});
-	}
-	for (const [field, items] of [
-		["equipment", draft.equipment],
-		["material", draft.materials],
-	] as const) {
-		for (const [order, item] of items.entries()) {
-			await ctx.db.insert("contentPostTechnicalItems", {
-				siteUrl: document.siteUrl,
-				documentId: document._id,
-				revisionId,
-				field,
-				itemKey: item.key,
-				order,
-				label: item.label,
-				details: item.details,
-			});
-		}
-	}
-	return revisionId;
+	const stored = editableDraft ? await loadPostRows(ctx, editableDraft._id) : null;
+	const next = postRevisionRows(document, storedRevisionId, draft);
+	await writeChangedRows(
+		ctx,
+		"contentBlocks",
+		stored?.blocks ?? [],
+		next.blocks,
+		(row) => row.blockKey,
+	);
+	await writeChangedRows(
+		ctx,
+		"contentMediaPlacements",
+		stored ? [...stored.bodyMedia, ...stored.mainMedia] : [],
+		next.media,
+		(row) => `${row.role}:${row.placementKey}`,
+	);
+	await writeChangedRows(
+		ctx,
+		"contentReferences",
+		stored ? [...stored.authorReferences, ...stored.categoryReferences] : [],
+		next.references,
+		(row) => `${row.field}:${row.referenceKey}`,
+	);
+	await writeChangedRows(
+		ctx,
+		"contentPostTechnicalItems",
+		stored ? [...stored.equipmentRows, ...stored.materialRows] : [],
+		next.technicalItems,
+		(row) => `${row.field}:${row.itemKey}`,
+	);
+	return { revisionId, storedRevisionId };
 }
 
 async function requireExactCurrentRevision(
 	ctx: MutationCtx,
 	document: Doc<"contentDocuments">,
-	revisionId: Id<"contentRevisions"> | undefined,
+	revision: Doc<"contentRevisions"> | null,
 	checksum: string,
 	source?: PostDraftWriter["source"],
 ) {
-	if (!revisionId) return null;
-	const revision = await ctx.db.get(revisionId);
-	if (!revision) throw new Error("Post revision not found");
-	assertPostRevisionOwnership(revision, document);
 	if (
+		!revision ||
 		revision.checksum !== checksum ||
 		(source !== undefined && revision.source !== source)
 	) {
 		return null;
 	}
-	const loaded = await loadPostRevision(ctx, document, revisionId);
+	const loaded = await loadPostRevision(ctx, document, revision._id);
 	if (!loaded) throw new Error("Post revision not found");
 	return loaded;
 }
@@ -239,14 +294,14 @@ export async function createPostDraftForSite(
 		const current = await requireExactCurrentRevision(
 			ctx,
 			document,
-			document.draftRevisionId,
+			await getPostRevision(ctx, document, document.draftRevisionId),
 			checksum,
 			args.writer.source,
 		);
 		if (current) {
 			return {
 				documentId: document._id,
-				revisionId: current.revision._id,
+				revisionId: contentRevisionId(current.revision),
 				created: false,
 			};
 		}
@@ -284,13 +339,14 @@ export async function createPostDraftForSite(
 	});
 	const document = await ctx.db.get(documentId);
 	if (!document) throw new Error("Post document creation failed");
-	const revisionId = await insertPostRevision(
+	const { revisionId, storedRevisionId } = await storePostRevision(
 		ctx,
 		document,
 		prepared,
 		args.writer,
+		null,
 	);
-	await ctx.db.patch(documentId, { draftRevisionId: revisionId });
+	await ctx.db.patch(documentId, { draftRevisionId: storedRevisionId });
 	return { documentId, revisionId, created: true };
 }
 
@@ -329,14 +385,12 @@ export async function savePostDraft(
 	requireActiveContentDocument(document, "Post document");
 	const prepared = await preparePostDraftRevision(ctx, args.draft);
 	const { draft, checksum } = prepared;
-	const current = await requireExactCurrentRevision(
-		ctx,
-		document,
-		document.draftRevisionId,
-		checksum,
-	);
-	if (current) return { documentId: document._id, revisionId: current.revision._id };
-	assertExpectedPostDraft(document, args.expectedDraftRevisionId);
+	const currentDraft = await getPostRevision(ctx, document, document.draftRevisionId);
+	const current = await requireExactCurrentRevision(ctx, document, currentDraft, checksum);
+	if (current) {
+		return { documentId: document._id, revisionId: contentRevisionId(current.revision) };
+	}
+	assertExpectedPostDraft(currentDraft, args.expectedDraftRevisionId);
 
 	const slug = canonicalDraftSlug(draft);
 	await requireContentSlugAvailable(ctx, {
@@ -349,7 +403,7 @@ export async function savePostDraft(
 	const identity = await ctx.auth.getUserIdentity();
 	if (!identity) throw new Error("Not authenticated");
 	const now = Date.now();
-	const revisionId = await insertPostRevision(
+	const { revisionId, storedRevisionId } = await storePostRevision(
 		ctx,
 		document,
 		prepared,
@@ -358,10 +412,11 @@ export async function savePostDraft(
 			source: "admin",
 			now,
 		},
+		currentDraft && canUpdateDraftInPlace(document, currentDraft) ? currentDraft : null,
 	);
 	await ctx.db.patch(document._id, {
 		...(document.publishedRevisionId ? {} : { slug }),
-		draftRevisionId: revisionId,
+		draftRevisionId: storedRevisionId,
 		updatedAt: now,
 		updatedBy: identity.tokenIdentifier,
 	});
@@ -383,11 +438,12 @@ export async function publishPostDraft(
 	);
 	const document = assertPostDocument(stored);
 	requireActiveContentDocument(document, "Post document");
-	if (
-		document.publishedRevisionId === args.draftRevisionId
-		&& document.draftRevisionId === undefined
-	) {
-		const retry = await loadPostRevision(ctx, document, args.draftRevisionId);
+	const currentDraft = await getPostRevision(ctx, document, document.draftRevisionId);
+	const live = currentDraft
+		? null
+		: await getPostRevision(ctx, document, document.publishedRevisionId);
+	if (live && contentRevisionId(live) === args.draftRevisionId) {
+		const retry = await loadPostRevision(ctx, document, live._id);
 		if (!retry) throw new Error("Published Post revision not found");
 		const published = toPublishedPostDraft(retry.draft);
 		if (published.slug !== document.slug) throw new Error("Published Post slug mismatch");
@@ -403,10 +459,10 @@ export async function publishPostDraft(
 			documentId: document._id,
 		});
 		await requirePostDraftRelations(ctx, document.siteUrl, published, true);
-		return { documentId: document._id, revisionId: retry.revision._id };
+		return { documentId: document._id, revisionId: contentRevisionId(live) };
 	}
-	assertExpectedPostDraft(document, args.draftRevisionId);
-	const loaded = await loadPostRevision(ctx, document, args.draftRevisionId);
+	assertExpectedPostDraft(currentDraft, args.draftRevisionId);
+	const loaded = await loadPostRevision(ctx, document, document.draftRevisionId);
 	if (!loaded) throw new Error("Post draft revision not found");
 	const published = toPublishedPostDraft(loaded.draft);
 	await requireCurrentPublishedPostSlug(ctx, document);
@@ -441,7 +497,7 @@ export async function publishPostDraft(
 		publishedAt: now,
 		publishedBy: identity.tokenIdentifier,
 	});
-	return { documentId: document._id, revisionId: loaded.revision._id };
+	return { documentId: document._id, revisionId: contentRevisionId(loaded.revision) };
 }
 
 export async function discardPostDraft(
@@ -456,11 +512,15 @@ export async function discardPostDraft(
 	const document = assertPostDocument(stored);
 	requireActiveContentDocument(document, "Post document");
 	if (!document.draftRevisionId) {
-		const discarded = await loadPostRevision(ctx, document, args.draftRevisionId);
-		if (!discarded) throw new Error("Post draft revision not found");
+		// Nothing is left to discard. The id of an in-place save has no row of its own.
+		const discarded = await ctx.db.get(args.draftRevisionId);
+		if (discarded) await loadPostRevision(ctx, document, discarded._id);
 		return null;
 	}
-	assertExpectedPostDraft(document, args.draftRevisionId);
+	assertExpectedPostDraft(
+		await getPostRevision(ctx, document, document.draftRevisionId),
+		args.draftRevisionId,
+	);
 	const identity = await ctx.auth.getUserIdentity();
 	if (!identity) throw new Error("Not authenticated");
 	await ctx.db.patch(document._id, {
