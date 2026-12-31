@@ -50,6 +50,7 @@ export function scrollToPlace(cell: Element, place: PhotoPlace) {
 export function watchVisitor() {
 	const watching = new AbortController();
 	let active = false;
+	let isPressing = false;
 	let lowest = window.scrollY;
 	const begin = () => {
 		active = true;
@@ -60,13 +61,29 @@ export function watchVisitor() {
 		if (lowest - window.scrollY > window.innerHeight / 8) begin();
 	};
 	const options = { capture: true, passive: true, signal: watching.signal };
+	window.addEventListener(
+		"pointerdown",
+		() => {
+			isPressing = true;
+		},
+		options,
+	);
+	// Scrolling with a finger cancels the press right away.
+	for (const end of ["pointerup", "pointercancel"])
+		window.addEventListener(
+			end,
+			() => {
+				isPressing = false;
+			},
+			options,
+		);
 	window.addEventListener("click", begin, options);
 	window.addEventListener("focusin", begin, options);
 	window.addEventListener("scroll", onScroll, options);
 	return {
 		isActive() {
 			onScroll();
-			return active;
+			return active || isPressing;
 		},
 		/** The page scrolled itself. */
 		pageMoved() {
@@ -74,4 +91,43 @@ export function watchVisitor() {
 		},
 		stop: () => watching.abort(),
 	};
+}
+
+/** How long people take to notice that the page has moved. */
+const NOTICE_MS = 300;
+
+/**
+ * Ignores a tap on the photos that was made for what was there before the page moved: a slow phone
+ * handles it afterwards, and it would open or select whichever photo came to lie under the finger.
+ */
+export function ignoreEarlierTaps(photos: Element) {
+	const ignoring = new AbortController();
+	let noticedAt = Number.POSITIVE_INFINITY;
+	let isEarlier = false;
+	const options = { capture: true, signal: ignoring.signal };
+	photos.addEventListener(
+		"pointerdown",
+		({ timeStamp }) => {
+			isEarlier = timeStamp < noticedAt;
+			if (!isEarlier) ignoring.abort();
+		},
+		options,
+	);
+	photos.addEventListener(
+		"click",
+		(event) => {
+			if (!isEarlier) return;
+			isEarlier = false;
+			event.preventDefault();
+			event.stopImmediatePropagation();
+		},
+		options,
+	);
+	// The timeout runs once the moved page has been drawn.
+	requestAnimationFrame(() =>
+		setTimeout(() => {
+			noticedAt = performance.now() + NOTICE_MS;
+		}),
+	);
+	return () => ignoring.abort();
 }

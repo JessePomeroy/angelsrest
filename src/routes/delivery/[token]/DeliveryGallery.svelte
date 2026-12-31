@@ -18,7 +18,7 @@ import { trapFocus } from "$lib/utils/focusTrap";
 import { openModal } from "$lib/utils/openModal";
 import type { PageData } from "./$types";
 import { createGalleryCollection, displayPageImages, type ImageSelection } from "./collection.svelte";
-import { findPhotoPlace, scrollToPlace, watchVisitor, type GalleryPlace, type PhotoPlace } from "./galleryPlace";
+import { findPhotoPlace, ignoreEarlierTaps, scrollToPlace, watchVisitor, type GalleryPlace, type PhotoPlace } from "./galleryPlace";
 import { createLightboxPreviews } from "./lightboxPreviews";
 import { createPhotoRetries } from "./photoRetries";
 
@@ -127,6 +127,8 @@ function loadAhead(end: HTMLElement) {
 /** The place being returned to. It is still the one to keep if the visitor leaves again before that is done. */
 let returning: { photo: PhotoPlace; visitor: ReturnType<typeof watchVisitor> } | undefined;
 onDestroy(() => returning?.visitor.stop());
+let allowTaps: (() => void) | undefined;
+onDestroy(() => allowTaps?.());
 /** The first photo on screen after returning. A phone shows about twelve, and they load before the many the browser asked for earlier. */
 let returnedTo = $state<number>();
 const isOnReturnScreen = (index: number) => returnedTo !== undefined && index >= returnedTo && index < returnedTo + 12;
@@ -152,6 +154,8 @@ async function returnTo(photo: PhotoPlace) {
 	await collection.returnTo(photo, (index) => {
 		returnedTo = index;
 		const cell = galleryItems?.children.item(index);
+		allowTaps?.();
+		if (galleryItems) allowTaps = ignoreEarlierTaps(galleryItems);
 		const arrived = !cell || scrollToPlace(cell, photo);
 		visitor.pageMoved();
 		return arrived;

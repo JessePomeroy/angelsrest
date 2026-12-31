@@ -121,6 +121,8 @@ const beginnings: Record<string, (page: Page) => Promise<unknown>> = {
 	"scrolls up": (page) => page.evaluate(() => window.scrollBy(0, -innerHeight / 2)),
 	"opens a photo": (page) => page.locator(".image-btn").last().click(),
 	"selects a photo": (page) => select(page, [48]),
+	// A touch does not move the focus the way a mouse button does.
+	"has a finger on a photo": (page) => page.locator(".image-btn").last().dispatchEvent("pointerdown", { pointerType: "touch" }),
 	"moves the focus": (page) => page.locator(".image-btn").last().evaluate((button: HTMLElement) => button.focus({ preventScroll: true })),
 };
 for (const [does, begin] of Object.entries(beginnings)) {
@@ -140,6 +142,52 @@ for (const [does, begin] of Object.entries(beginnings)) {
 		await expect(photos(page)).toHaveCount(48);
 		await expect(page.locator(".lightbox")).toHaveCount(does === "opens a photo" ? 1 : 0);
 		await expect(selected(page, does === "selects a photo" ? 2 : 1)).toBeAttached();
+	});
+}
+
+/** The middle of the last photo that is fully on screen. */
+const lastPhotoOnScreen = (page: Page) => page.evaluate(() => {
+	const cells = [...document.querySelectorAll(".grid-cell")];
+	const last = cells.findLastIndex((cell) => cell.getBoundingClientRect().bottom < innerHeight);
+	const { x, y, width, height } = cells[last].getBoundingClientRect();
+	return { name: cells[last].querySelector(".image-filename")?.textContent ?? "", x: x + width / 2, y: y + height / 2 };
+});
+
+test("a tap a slow phone handles after the page moved opens no other photo", async ({ page }) => {
+	await page.goto(gallery(1000, "&hold-pages"));
+	await leave(page);
+	await comeBack(page, { place: at(300) });
+	await expect.poll(() => heldPages(page)).toBe(1);
+	const photo = await lastPhotoOnScreen(page);
+	await page.evaluate(() => {
+		const scrollBy = window.scrollBy.bind(window);
+		window.scrollBy = (options) => {
+			console.log("about to move");
+			for (const start = performance.now(); performance.now() - start < 800; );
+			scrollBy(options as ScrollToOptions);
+		};
+	});
+	const aboutToMove = page.waitForEvent("console", (message) => message.text() === "about to move");
+	const released = releasePage(page);
+	await aboutToMove;
+	await page.mouse.click(photo.x, photo.y);
+	await released;
+	await expect.poll(() => topOf(page, 300)).toBeCloseTo(-15, -1);
+	await settle(page);
+	await expect(page.locator(".lightbox")).toHaveCount(0);
+	// The next tap counts again.
+	await settle(page);
+	const moved = await lastPhotoOnScreen(page);
+	await page.mouse.click(moved.x, moved.y);
+	await expect(page.locator(".lightbox-filename")).toHaveText(moved.name);
+});
+
+for (const number of [48, 96]) {
+	test(`photo ${number}, the last of its page, still gets to the top of the screen`, async ({ page }) => {
+		await page.goto(gallery(1000));
+		await leave(page);
+		await comeBack(page, { place: at(number) });
+		await expect.poll(() => topOf(page, number)).toBeCloseTo(-15, -1);
 	});
 }
 
