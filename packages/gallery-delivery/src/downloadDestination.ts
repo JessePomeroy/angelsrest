@@ -6,7 +6,11 @@ import {
 	type GalleryConnection,
 	type GalleryFileRequest,
 } from "./downloadTransfer";
-import { throwIfAborted, type FileSystemWritableFileStreamLike } from "./downloadWritable";
+import {
+	abortReason,
+	throwIfAborted,
+	type FileSystemWritableFileStreamLike,
+} from "./downloadWritable";
 
 export type { GalleryConnection } from "./downloadTransfer";
 
@@ -46,6 +50,7 @@ export type GalleryFolderDownloadProgress = {
 
 const CANCELLATION_MESSAGE = "Gallery download canceled.";
 const CONCURRENT_CHECKS = 6;
+const CONCURRENT_SAVES = 4;
 
 /**
  * The most recent folder and the files this page finished there. Only files we
@@ -177,6 +182,78 @@ async function removeEmptyFile(directory: FileSystemDirectoryHandleLike, filenam
 	}
 }
 
+type Transfer = Pick<GalleryFileRequest, "onConnection" | "signal">;
+type ActiveSave = { controller: AbortController; connection: GalleryConnection };
+
+/**
+ * Saves a few images at a time. As when saving one by one, a failure lets the images before it
+ * finish and stops the ones after it, though some of those may be saved already. Settles once
+ * every started save has ended, so nothing is left half written.
+ */
+async function saveSeveral({
+	images,
+	onConnection,
+	save,
+	signal,
+}: {
+	images: GalleryDownloadImage[];
+	onConnection?: (connection: GalleryConnection) => void;
+	save: (image: GalleryDownloadImage, transfer: Transfer) => Promise<void>;
+	signal?: AbortSignal;
+}) {
+	const active = new Map<number, ActiveSave>();
+	let next = 0;
+	let failed: { index: number; error: unknown } | undefined;
+	const stopFrom = (first: number, reason: unknown) => {
+		for (const [index, { controller }] of active) if (index >= first) controller.abort(reason);
+	};
+	const fail = (index: number, error: unknown) => {
+		if (!failed || index < failed.index) failed = { index, error };
+		stopFrom(index, error);
+	};
+
+	// The connection counts as lost only while no save is receiving.
+	let reported: GalleryConnection = "connected";
+	const reportConnection = (current: ActiveSave, connection: GalleryConnection) => {
+		current.connection = connection;
+		const receiving = [...active.values()].some((other) => other.connection === "connected");
+		if (receiving && reported === "connected") return;
+		reported = receiving ? "connected" : connection;
+		onConnection?.(reported);
+	};
+
+	const workers: Promise<void>[] = [];
+	const work = async () => {
+		while (next < images.length && !failed && !signal?.aborted) {
+			const index = next++;
+			const current: ActiveSave = { controller: new AbortController(), connection: "connected" };
+			active.set(index, current);
+			try {
+				await save(images[index], {
+					onConnection: (connection) => reportConnection(current, connection),
+					signal: current.controller.signal,
+				});
+			} catch (error) {
+				fail(index, error);
+			} finally {
+				active.delete(index);
+			}
+			// Start with one image, so that on a slow connection the first is not later than before.
+			if (workers.length < CONCURRENT_SAVES) workers.push(work());
+		}
+	};
+
+	const cancel = () => stopFrom(0, abortReason(signal, CANCELLATION_MESSAGE));
+	signal?.addEventListener("abort", cancel);
+	workers.push(work());
+	// Also waits for the workers added meanwhile.
+	for (const worker of workers) await worker;
+	signal?.removeEventListener("abort", cancel);
+
+	if (failed) throw failed.error;
+	if (next < images.length) throwIfAborted(signal, CANCELLATION_MESSAGE);
+}
+
 export async function saveGalleryImagesToDirectory({
 	images,
 	window,
@@ -208,31 +285,46 @@ export async function saveGalleryImagesToDirectory({
 		completed += 1;
 		onProgress?.({ completed, total: images.length, filename });
 	};
-	const fileRequest = (url: string): GalleryFileRequest => ({
+	const fileRequest = (
+		url: string,
+		transfer: Transfer = { onConnection, signal },
+	): GalleryFileRequest => ({
 		window,
 		url,
-		signal,
 		cancellationMessage: CANCELLATION_MESSAGE,
-		onConnection,
+		...transfer,
 	});
 
 	const kept = await findSavedImages({ directory, images, saved, fileRequest, reportCompleted });
 
-	for (const image of images) {
-		if (kept.has(image)) continue;
-		throwIfAborted(signal, CANCELLATION_MESSAGE);
+	// Only folder lookups take turns, so names follow gallery order and are never given twice.
+	// Downloads never wait for each other: several held back could keep the server too busy to
+	// answer the one they wait for.
+	let lookups: Promise<unknown> = Promise.resolve();
+	const inTurn = <T>(lookup: () => Promise<T>) => {
+		const result = lookups.then(lookup);
+		lookups = result.catch(() => {});
+		return result;
+	};
+
+	const save = async (image: GalleryDownloadImage, transfer: Transfer) => {
 		if (!image.downloadUrl) {
 			throw new Error(`Downloads are disabled for ${image.filename}.`);
 		}
 
-		const file = fileRequest(image.downloadUrl);
+		const chooseName = () => uniqueFilename(directory, image.filename, seenNames);
+		const chosen = await inTurn(chooseName);
+		const file = fileRequest(image.downloadUrl, transfer);
 		const failure = () => new Error(`Failed to download ${image.filename}.`);
-		const response = await fetchGalleryFile(file);
+		const response = await fetchGalleryFile(file, undefined, failure);
 		if (response.status !== 200) throw failure();
 
-		// The request may have waited for a connection, so choose the unused name only now.
-		const filename = await uniqueFilename(directory, image.filename, seenNames);
-		const handle = await directory.getFileHandle(filename, { create: true });
+		const { filename, handle } = await inTurn(async () => {
+			throwIfAborted(transfer.signal, CANCELLATION_MESSAGE);
+			// The request may have waited for a connection while another file took the name.
+			const filename = (await fileExists(directory, chosen)) ? await chooseName() : chosen;
+			return { filename, handle: await directory.getFileHandle(filename, { create: true }) };
+		});
 		let version: { etag: string | null; size: number };
 		try {
 			version = await saveGalleryFile({
@@ -256,7 +348,14 @@ export async function saveGalleryImagesToDirectory({
 			});
 		}
 
-		throwIfAborted(signal, CANCELLATION_MESSAGE);
+		throwIfAborted(transfer.signal, CANCELLATION_MESSAGE);
 		reportCompleted(filename);
+	};
+
+	const missing = images.filter((image) => !kept.has(image));
+	// The first photo can take a while, so say that the folder was accepted.
+	if (missing[0] && completed === 0) {
+		onProgress?.({ completed, total: images.length, filename: missing[0].filename });
 	}
+	await saveSeveral({ images: missing, onConnection, save, signal });
 }

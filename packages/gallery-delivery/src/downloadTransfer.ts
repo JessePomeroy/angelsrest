@@ -82,17 +82,40 @@ function request(file: GalleryFileRequest, init?: RequestInit) {
 	);
 }
 
-/** Retries only when no response arrived. HTTP failures are returned to the caller. */
-export async function fetchGalleryFile(file: GalleryFileRequest, init?: RequestInit) {
+/** The gallery Worker also refuses when it could not check access in time, so ask again before believing it. */
+const REFUSALS_TO_RETRY = 2;
+
+/**
+ * Retries when no response arrived. HTTP failures are returned to the caller, unless `failure`
+ * names the error: then those that can pass by themselves are retried first.
+ */
+export async function fetchGalleryFile(
+	file: GalleryFileRequest,
+	init?: RequestInit,
+	failure?: (response: Response) => Error,
+) {
 	const connection = reconnection(file);
+	let refusals = 0;
 	while (true) {
+		let problem: unknown;
 		try {
 			const response = await request(file, init);
-			connection.restored();
-			return response;
+			const { status } = response;
+			const canPass =
+				status >= 500 ||
+				status === 408 ||
+				status === 429 ||
+				(status === 403 && ++refusals <= REFUSALS_TO_RETRY);
+			if (!failure || !canPass) {
+				connection.restored();
+				return response;
+			}
+			void response.body?.cancel().catch(() => {});
+			problem = failure(response);
 		} catch (error) {
-			await connection.waitAfter(error);
+			problem = error;
 		}
+		await connection.waitAfter(problem);
 	}
 }
 

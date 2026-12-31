@@ -4,6 +4,7 @@ import {
 } from "@jessepomeroy/gallery-delivery/display-images";
 import { galleryOriginalDownloadUrl } from "@jessepomeroy/gallery-delivery/download-urls";
 import { error, fail, redirect } from "@sveltejs/kit";
+import { ConvexError } from "convex/values";
 import { dev } from "$app/environment";
 import { api } from "$convex/api";
 import type { Doc, Id } from "$convex/dataModel";
@@ -28,7 +29,9 @@ export const actions: Actions = {
 		}
 
 		try {
-			const grant = await convex.action(api.galleryPassword.verifyPassword, { token, password });
+			const grant = await readWithin(
+				convex.action(api.galleryPassword.verifyPassword, { token, password }),
+			);
 			cookies.set(ACCESS_COOKIE, grant.accessGrant, {
 				path: accessCookiePath(token),
 				httpOnly: true,
@@ -37,11 +40,15 @@ export const actions: Actions = {
 				maxAge: Math.max(1, Math.floor((grant.expiresAt - Date.now()) / 1000)),
 			});
 		} catch (cause) {
-			const message =
-				cause instanceof Error && cause.message.includes("Too many attempts")
-					? "Too many attempts. Please wait 15 minutes and try again."
-					: "That password is not correct.";
-			return fail(401, { message });
+			const reason = cause instanceof ConvexError ? String(cause.data) : "";
+			if (reason.startsWith("Too many attempts")) {
+				return fail(401, { message: "Too many attempts. Please wait 15 minutes and try again." });
+			}
+			if (reason.startsWith("Invalid gallery link or password")) {
+				return fail(401, { message: "That password is not correct." });
+			}
+			console.error("Could not check a gallery password");
+			return fail(503, { message: "We couldn't check the password. Please try again." });
 		}
 		throw redirect(303, accessCookiePath(token));
 	},

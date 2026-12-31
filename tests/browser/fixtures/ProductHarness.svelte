@@ -16,7 +16,7 @@ const productData = $derived({
     inStock: scenario !== "sold-out", featured: false,
     images: scenario === "no-images" ? [] : [0, 1, 2].map(index => ({
       full: `${preview}#${index}`, thumbnail: `${preview}#${index}`,
-      original: `${preview}#${index}`, alt: `Product view ${index + 1}`,
+      original: `${preview}#${index}`, alt: `Product view ${index + 1}`, width: 640, height: 480,
     })),
   },
 } satisfies import("../../../src/routes/shop/[slug]/$types").PageData);
