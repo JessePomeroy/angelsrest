@@ -1,7 +1,6 @@
 import { getPaperBySlug, getSizeBySlug, getWholesaleCost } from "@jessepomeroy/print-catalog";
 
 const MEDIA_ROOT = "https://media.angelsrest.online/sites/angelsrest.online/web";
-const CATALOG_PRODUCT_LIMIT = 40;
 const KINDS = [
 	"print",
 	"print_set",
@@ -65,6 +64,10 @@ function integer(value: unknown, minimum = 0, maximum = 100_000_000) {
 	return value as number;
 }
 
+function pictureUrl(assetId: string) {
+	return (preset: Preset) => `${MEDIA_ROOT}/${assetId}/${PRESETS[preset].filename}.webp`;
+}
+
 function asset(value: unknown) {
 	const item = object(value, ["assetId", "source", "derivatives"]);
 	const assetId = text(item.assetId, 36, UUID_V4);
@@ -82,11 +85,7 @@ function asset(value: unknown) {
 		if (derivativeWidth !== expectedWidth || Math.abs(derivativeHeight - expectedHeight) > 1)
 			fail();
 	}
-	return {
-		width: sourceWidth,
-		height: sourceHeight,
-		url: (preset: Preset) => `${MEDIA_ROOT}/${assetId}/${PRESETS[preset].filename}.webp`,
-	};
+	return { width: sourceWidth, height: sourceHeight, url: pictureUrl(assetId) };
 }
 
 function variants(value: unknown, isPrint: boolean, available: boolean) {
@@ -308,7 +307,7 @@ type ConvexPrintSetOutput = {
 };
 
 function catalogProducts(value: unknown) {
-	if (!Array.isArray(value) || value.length > CATALOG_PRODUCT_LIMIT) fail();
+	if (!Array.isArray(value)) fail();
 	const products = value.map(normalize);
 	if (new Set(products.map(({ slug }) => slug)).size !== products.length) fail();
 	return products;
@@ -327,12 +326,26 @@ function compareOrderRank(left: string | null | undefined, right: string | null 
 	return compareText(left, right);
 }
 
-function orderIndexBucket(products: Product[]) {
-	const prints = products
-		.filter((product) => product.kind === "print")
+type Picture = Pick<Media, "width" | "height" | "url">;
+
+type ShopCard = {
+	kind: Kind;
+	title: string;
+	slug: string;
+	description: string | undefined;
+	featured: boolean;
+	orderRank: string | null;
+	price: number;
+	picture: Picture;
+	members: Array<Picture["url"]>;
+};
+
+function orderIndexBucket(cards: ShopCard[]) {
+	const prints = cards
+		.filter((card) => card.kind === "print")
 		.sort((left, right) => compareText(left.title, right.title));
-	const general = products
-		.filter((product) => product.kind !== "print" && product.kind !== "print_set")
+	const general = cards
+		.filter((card) => card.kind !== "print" && card.kind !== "print_set")
 		.sort((left, right) => {
 			const byRank = compareOrderRank(left.orderRank, right.orderRank);
 			return byRank || compareText(left.title, right.title);
@@ -340,53 +353,115 @@ function orderIndexBucket(products: Product[]) {
 	return [...prints, ...general];
 }
 
-export function adaptConvexIndex(value: unknown) {
-	const available = catalogProducts(value).filter((product) => product.inStock);
+function shopIndex(cards: ShopCard[]) {
+	if (new Set(cards.map(({ slug }) => slug)).size !== cards.length) fail();
 	const products = [
-		...orderIndexBucket(available.filter((product) => product.featured)),
-		...orderIndexBucket(available.filter((product) => !product.featured)),
+		...orderIndexBucket(cards.filter((card) => card.featured)),
+		...orderIndexBucket(cards.filter((card) => !card.featured)),
 	];
 	return {
-		products: products.map((product) => {
-			const display = role(product, product.kind === "print" ? "primary" : "gallery")[0];
-			const amount = price(product);
-			if (!display || amount === undefined) fail();
+		products: products.map(({ picture, ...card }) => ({
+			title: card.title,
+			slug: card.slug,
+			preview: picture.url("card"),
+			previewSrcset:
+				picture.width <= 320
+					? `${picture.url("thumb")} ${picture.width}w`
+					: `${picture.url("thumb")} 320w, ${picture.url("card")} ${Math.min(picture.width, 768)}w`,
+			previewWidth: picture.width,
+			previewHeight: picture.height,
+			price: card.price,
+			...(card.kind === "print" ? { startingPrice: card.price } : {}),
+			category: category(card.kind),
+			featured: card.featured,
+			inStock: true,
+		})),
+		printSets: cards
+			.filter((card) => card.kind === "print_set")
+			.map((card) => ({
+				title: card.title,
+				slug: card.slug,
+				description: card.description,
+				previewImage: card.picture.url("card"),
+				preview1: card.members[0]?.("thumb"),
+				preview2: card.members[1]?.("thumb"),
+				startingPrice: card.price,
+				price: card.price,
+			})),
+	};
+}
+
+/** The shop index from the short card list. */
+export function adaptConvexShopCards(value: unknown) {
+	if (!Array.isArray(value)) fail();
+	return shopIndex(
+		value.map((raw): ShopCard => {
+			const card = object(raw, [
+				"productKind",
+				"title",
+				"slug",
+				"featured",
+				"orderRank",
+				"startingPriceCents",
+				"image",
+				"printSet",
+			]);
+			const kind = KINDS.find((entry) => entry === card.productKind);
+			if (!kind || typeof card.featured !== "boolean") fail();
+			const image = object(card.image, ["assetId", "width", "height"]);
+			const set =
+				kind === "print_set" ? object(card.printSet, ["description", "memberAssetIds"]) : null;
+			if (!set && card.printSet !== null) fail();
+			const members = set ? set.memberAssetIds : [];
+			if (!Array.isArray(members) || (set && members.length === 0)) fail();
 			return {
-				title: product.title,
-				slug: product.slug,
-				preview: display.url("card"),
-				previewSrcset:
-					display.width <= 320
-						? `${display.url("thumb")} ${display.width}w`
-						: `${display.url("thumb")} 320w, ${display.url("card")} ${Math.min(display.width, 768)}w`,
-				previewWidth: display.width,
-				previewHeight: display.height,
-				price: amount,
-				...(product.kind === "print" ? { startingPrice: amount } : {}),
-				category: category(product.kind),
-				featured: product.featured,
-				inStock: true,
+				kind,
+				title: text(card.title, 160),
+				slug: text(card.slug, 96, SLUG),
+				description: set ? optionalText(set.description, 5_000) : undefined,
+				featured: card.featured,
+				orderRank: card.orderRank === null ? null : text(card.orderRank, 120),
+				price: integer(card.startingPriceCents, 1) / 100,
+				picture: {
+					width: integer(image.width, 1, 100_000),
+					height: integer(image.height, 1, 100_000),
+					url: pictureUrl(text(image.assetId, 36, UUID_V4)),
+				},
+				members: members.map((assetId) => pictureUrl(text(assetId, 36, UUID_V4))),
 			};
 		}),
-		printSets: available
-			.filter((product) => product.kind === "print_set")
-			.map((product) => {
-				const cover = role(product, "cover")[0];
+	);
+}
+
+/**
+ * The shop index from the full public catalog. Used only while the live backend
+ * is older than `listShopCards`.
+ */
+export function adaptConvexIndex(value: unknown) {
+	return shopIndex(
+		catalogProducts(value)
+			.filter((product) => product.inStock)
+			.map((product): ShopCard => {
+				const isSet = product.kind === "print_set";
+				const picture = role(
+					product,
+					product.kind === "print" ? "primary" : isSet ? "cover" : "gallery",
+				)[0];
 				const amount = price(product);
-				if (!cover || amount === undefined) fail();
-				const members = role(product, "set_member");
+				if (!picture || amount === undefined) fail();
 				return {
+					kind: product.kind,
 					title: product.title,
 					slug: product.slug,
 					description: product.description,
-					previewImage: cover.url("card"),
-					preview1: members[0]?.url("thumb"),
-					preview2: members[1]?.url("thumb"),
-					startingPrice: amount,
+					featured: product.featured,
+					orderRank: product.orderRank,
 					price: amount,
+					picture,
+					members: role(product, "set_member").map(({ url }) => url),
 				};
 			}),
-	};
+	);
 }
 
 function selectProduct(value: unknown, productSlug?: string) {
