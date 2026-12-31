@@ -49,8 +49,13 @@
 		"husky": "^9.1.7",
 		"jsdom": "^29.1.1",
 		"lint-staged": "^17.7.1",
+<<<<<<< HEAD
 		"oxlint": "1.86.0",
 		"svelte": "^5.63.0",
+=======
+		"oxlint": "1.99.0",
+		"svelte": "^5.56.4",
+>>>>>>> origin/main
 		"svelte-check": "^4.4.6",
 		"tsx": "^4.23.16",
 		"typescript": "^5.9.3",
