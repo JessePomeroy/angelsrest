@@ -2006,7 +2006,8 @@ export default defineSchema({
 		.index("by_gallery", ["galleryId"]),
 
 	// Token-scoped throttling prevents online password guessing. A successful
-	// verification clears the row; lockouts expire automatically by timestamp.
+	// verification clears the row; lockouts expire automatically by timestamp, and
+	// rows older than the current verifier's updatedAt no longer count.
 	galleryPasswordAttempts: defineTable({
 		portalTokenId: v.id("portalTokens"),
 		failures: v.number(),

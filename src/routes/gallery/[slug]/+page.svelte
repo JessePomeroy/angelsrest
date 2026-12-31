@@ -19,6 +19,7 @@ let { data } = $props();
 // Modal state
 let modalOpen = $state(false); // Whether the lightbox is visible
 let selectedIndex = $state(0); // Which image to show in the lightbox
+const gridPictures: HTMLImageElement[] = $state([]);
 
 // Open the modal at a specific image index
 function openModal(index: number) {
@@ -57,7 +58,7 @@ function openModal(index: number) {
           onclick={() => openModal(i)}
           aria-label={image.alt ? `View image ${i + 1}: ${image.alt}` : `View image ${i + 1}`}
         >
-          <img data-water-lens
+          <img data-water-lens bind:this={gridPictures[i]}
             src={image.thumbnail} srcset={image.srcset}
             sizes="(min-width: 1100px) calc((min(100vw, 1400px) - 104px) / 4), (min-width: 768px) calc((100vw - 96px) / 3), (min-width: 481px) calc((100vw - 40px) / 2), 90px"
             width={image.width} height={image.height}
@@ -74,12 +75,14 @@ function openModal(index: number) {
   Lightbox modal
   - Only rendered when modalOpen is true
   - Passes the images array, starting index, and close callback
+  - Shows the grid's own picture until the large one has loaded
 -->
 {#if modalOpen}
   <GalleryModal
     images={data.gallery.images}
     currentIndex={selectedIndex}
     onClose={() => (modalOpen = false)}
+    pagePicture={(index) => gridPictures[index]}
   />
 {/if}
 

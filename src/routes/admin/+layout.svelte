@@ -10,10 +10,13 @@ import { invalidateAll } from "$app/navigation";
 import { PUBLIC_CONVEX_URL } from "$env/static/public";
 import { authClient } from "$lib/auth/client";
 import { reloadAdminPage, reloadAdminRoot } from "$lib/adminFullPageReload";
+import { createLoginRenewal } from "$lib/adminLoginRenewal";
 import { adminConfig } from "$lib/config/admin";
 
 // Long enough for a slow phone connection, short enough not to look frozen.
 const SIGN_IN_TIMEOUT_MS = 15_000;
+// A token request that hangs this long is given up and asked again.
+const TOKEN_REQUEST_TIMEOUT_MS = 30_000;
 
 let { data, children } = $props();
 
@@ -80,8 +83,14 @@ const adminAuthClient = new Proxy(authClient, {
 	},
 });
 
+// The server's answer is only for the account it checked. After another account
+// signs in from a second tab, hold the page and check again.
+let checkedEmail = $derived(
+	data.adminSession?.status === "authorized" ? data.adminSession.email : null,
+);
 let serverSessionAuthorized = $derived(
-	isTenantAdminServerAuthorized(data.adminSession),
+	isTenantAdminServerAuthorized(data.adminSession) &&
+		(clientSessionEmail === null || clientSessionEmail === checkedEmail),
 );
 let shouldRecoverServerSession = $derived(
 	shouldRefreshAdminServerSession({
@@ -175,20 +184,29 @@ async function signOutOfRecovery() {
 // continue through the `/api/admin/mutation` HTTP proxy — the
 // duplication is intentional belt-and-suspenders, and keeps the
 // mutation path cookie-only for defence-in-depth.
-const convexClient = setupConvex(PUBLIC_CONVEX_URL);
+//
+// Better Auth makes a new token for every request, so the first one is good for
+// its full 15 minutes. `initialAuthTokenReuse` renews it just before it ends.
+// Without it Convex asks for a second token at once, and if both carry the same
+// second it never plans a renewal and drops the connection when the token ends.
+const loginRenewal = createLoginRenewal(() =>
+	authClient.convex.token({ fetchOptions: { timeout: TOKEN_REQUEST_TIMEOUT_MS } }),
+);
+const convexClient = setupConvex(PUBLIC_CONVEX_URL, { initialAuthTokenReuse: true });
 setupAuth(
 	() => ({
 		// Check the session first. Reading recoveryStatus once authorized would
 		// restart setupAuth when the refresh settles and waste a token request.
 		isLoading: !serverSessionAuthorized && recoveryStatus === "refreshing",
 		isAuthenticated: serverSessionAuthorized,
-		fetchAccessToken: async () => {
-			const { data } = await authClient.convex.token();
-			return data?.token ?? null;
-		},
+		fetchAccessToken: loginRenewal.fetchAccessToken,
 	}),
 	{ initialState: { isAuthenticated: untrack(() => serverSessionAuthorized) } },
 );
+// Stop asking when access ends and when the admin is left.
+$effect(() => {
+	if (serverSessionAuthorized) return loginRenewal.stop;
+});
 const convexAuth = useAuth();
 let shouldRecoverConvexAuth = $derived(
 	serverSessionAuthorized && !convexAuth.isLoading && !convexAuth.isAuthenticated,

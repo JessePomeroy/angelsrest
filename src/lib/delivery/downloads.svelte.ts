@@ -122,7 +122,9 @@ export function createDeliveryDownloads(getContext: () => DownloadContext) {
 	async function saveImagesToFolder(targetImages: GalleryDownloadImage[]) {
 		const controller = new AbortController();
 		folderDownloadAbortController = controller;
-		setFolderDownloadStatus("choose a folder to save this download.");
+		const files = `${targetImages.length} file${targetImages.length === 1 ? "" : "s"}`;
+		setFolderDownloadStatus(`choose a folder for ${files}.`);
+		let completed = 0;
 		try {
 			await saveGalleryImagesToDirectory({
 				images: targetImages,
@@ -130,15 +132,20 @@ export function createDeliveryDownloads(getContext: () => DownloadContext) {
 				signal: controller.signal,
 				onConnection: setConnectionStatus,
 				onProgress(progress) {
+					completed = progress.completed;
 					setFolderDownloadStatus(
 						`saving ${progress.completed}/${progress.total} — ${progress.filename}`,
 					);
 				},
 			});
-			const statusToken = setFolderDownloadStatus(
-				`saved ${targetImages.length} file${targetImages.length === 1 ? "" : "s"}.`,
-			);
+			const statusToken = setFolderDownloadStatus(`saved ${files}.`);
 			clearFolderDownloadStatusLater(statusToken, 5000);
+		} catch (error) {
+			if (disposed || completed === 0 || isPickerAbort(error)) throw error;
+			setFolderDownloadStatus(null);
+			toasts.show(`Saved ${completed} of ${files}. Choose the same folder to download the rest.`, {
+				type: "error",
+			});
 		} finally {
 			if (folderDownloadAbortController === controller) {
 				folderDownloadAbortController = null;

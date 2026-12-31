@@ -551,7 +551,7 @@ describe("catalog V2 publication lifecycle", () => {
 		})).rejects.toThrow(/count mismatch/i);
 	});
 
-	test("more than 40 unpublished drafts do not consume the public scan", async () => {
+	test("more than 100 unpublished drafts do not consume the public scan", async () => {
 		const fixture = await setup(modules);
 		const created = await createGraph(
 			fixture.adminA,
@@ -563,7 +563,7 @@ describe("catalog V2 publication lifecycle", () => {
 			api.catalogProductGraphs.publishDraft,
 			await publicationArgs(fixture, created.productId),
 		);
-		for (let index = 0; index < 41; index += 1) {
+		for (let index = 0; index < 101; index += 1) {
 			const slug = `unpublished-${String(index).padStart(2, "0")}`;
 			await createGraph(
 				fixture.adminA,
@@ -578,11 +578,11 @@ describe("catalog V2 publication lifecycle", () => {
 		})).resolves.toMatchObject([{ slug: "published-among-drafts" }]);
 	});
 
-	test("rejects a 41st first publication while allowing republishing at the cap", async () => {
+	test("rejects a 101st first publication while allowing republishing at the cap", async () => {
 		const fixture = await setup(modules);
 		const created: Array<Awaited<ReturnType<typeof createGraph>>> = [];
-		for (let index = 0; index < 40; index += 1) {
-			const slug = `capacity-${String(index).padStart(2, "0")}`;
+		for (let index = 0; index < 100; index += 1) {
+			const slug = `capacity-${String(index).padStart(3, "0")}`;
 			const value = await createGraph(
 				fixture.adminA,
 				SITE_A.siteUrl,
@@ -611,7 +611,7 @@ describe("catalog V2 publication lifecycle", () => {
 
 		const current = created[0];
 		if (!current) throw new Error("Republish fixture is missing");
-		const replacement = graphDraft("postcard", fixture, "capacity-00");
+		const replacement = graphDraft("postcard", fixture, "capacity-000");
 		replacement.title = "Republished at capacity";
 		const saved = await saveGraph(
 			fixture.adminA,
@@ -627,11 +627,52 @@ describe("catalog V2 publication lifecycle", () => {
 		const list = await fixture.t.query(api.catalogProductGraphs.listPublished, {
 			siteUrl: SITE_A.siteUrl,
 		});
-		expect(list).toHaveLength(40);
-		expect(list.find(({ slug }) => slug === "capacity-00")).toMatchObject({
+		expect(list).toHaveLength(100);
+		expect(list.find(({ slug }) => slug === "capacity-000")).toMatchObject({
 			title: "Republished at capacity",
 			revisionId: saved.revisionId,
 		});
+		await expect(fixture.t.query(api.catalogProductGraphs.listShopCards, {
+			siteUrl: SITE_A.siteUrl,
+		})).resolves.toHaveLength(100);
+	});
+
+	test.each([
+		["photos", { webMediaCount: 50 }],
+		["print files", { printSourceCount: 25 }],
+		["downloads", { digitalFileCount: 25 }],
+	])("past 40 products, refuses one when the %s would make the full list too big to read", async (_name, counts) => {
+		const fixture = await setup(modules);
+		const publishOne = async (slug: string) => {
+			const created = await createGraph(
+				fixture.adminA,
+				SITE_A.siteUrl,
+				slug,
+				graphDraft("print", fixture, slug),
+			);
+			return await fixture.adminA.mutation(
+				api.catalogProductGraphs.publishDraft,
+				await publicationArgs(fixture, created.productId),
+			);
+		};
+		const base = await publishOne("large-base");
+		const revisionId = base.publishedRevisionId;
+		if (!revisionId) throw new Error("Published fixture is missing");
+		// 67 to 69 index ranges for every product in the full list.
+		await fixture.t.run(async (ctx) => await ctx.db.patch(revisionId, counts));
+		const addLarge = async (from: number, count: number) =>
+			await insertBareProducts(fixture, count, (index) => ({
+				productKey: `large-${from + index}`,
+				slug: `large-${from + index}`,
+				publishedRevisionId: revisionId,
+				publishedAt: 1,
+				publishedBy: "fixture",
+			}));
+
+		await addLarge(0, 49);
+		await expect(publishOne("fits")).resolves.toMatchObject({ publishedAt: expect.any(Number) });
+		await addLarge(49, 10);
+		await expect(publishOne("too-big")).rejects.toThrow(/public product limit exceeded/i);
 	});
 
 	test("fails closed on total publication overflow before graph fanout", async () => {
@@ -646,14 +687,18 @@ describe("catalog V2 publication lifecycle", () => {
 			api.catalogProductGraphs.publishDraft,
 			await publicationArgs(fixture, base.productId),
 		);
-		await insertBareProducts(fixture, 40, (index) => ({
+		await insertBareProducts(fixture, 100, (index) => ({
 			productKind: CATALOG_PRODUCT_KIND_ORDER[index % CATALOG_PRODUCT_KIND_ORDER.length],
 			publishedRevisionId: base.revisionId,
 			publishedAt: 1,
 			publishedBy: "fixture",
 		}));
-		await expect(fixture.t.query(api.catalogProductGraphs.listPublished, {
-			siteUrl: SITE_A.siteUrl,
-		})).rejects.toThrow(/public product limit exceeded/i);
+		for (const list of [
+			api.catalogProductGraphs.listPublished,
+			api.catalogProductGraphs.listShopCards,
+		]) {
+			await expect(fixture.t.query(list, { siteUrl: SITE_A.siteUrl }))
+				.rejects.toThrow(/public product limit exceeded/i);
+		}
 	});
 });

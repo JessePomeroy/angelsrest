@@ -7,15 +7,18 @@ import {
 	adaptConvexIndex,
 	adaptConvexPrintSet,
 	adaptConvexProduct,
+	adaptConvexShopCards,
 	assertConvexPublishedDetailSlug,
 } from "$lib/server/convexShopAdapter";
 import { getConvexUrl } from "$lib/server/runtimeConfig";
 
+type ShopCards = FunctionReturnType<typeof api.catalogProductGraphs.listShopCards>;
 type PublishedCatalog = FunctionReturnType<typeof api.catalogProductGraphs.listPublished>;
 type PublishedProduct = FunctionReturnType<typeof api.catalogProductGraphs.getPublishedBySlug>;
 const SHOP_READ_DEADLINE_MS = 6_000;
 
 export interface ConvexShopReader {
+	listShopCards(signal: AbortSignal): Promise<ShopCards>;
 	listPublished(signal: AbortSignal): Promise<PublishedCatalog>;
 	getPublishedBySlug(slug: string, signal: AbortSignal): Promise<PublishedProduct>;
 }
@@ -33,6 +36,8 @@ function createConvexShopReader(): ConvexShopReader {
 			fetch: (input, init) => fetch(input, { ...init, signal }),
 		});
 	return {
+		listShopCards: (signal) =>
+			request(signal).query(api.catalogProductGraphs.listShopCards, { siteUrl: SITE_DOMAIN }),
 		listPublished: (signal) =>
 			request(signal).query(api.catalogProductGraphs.listPublished, {
 				siteUrl: SITE_DOMAIN,
@@ -93,9 +98,15 @@ export function createConvexShop(dependencies: ConvexShopDependencies = {}) {
 	return {
 		async loadIndex() {
 			try {
-				return adaptConvexIndex(
-					await readWithDeadline(dependencies, (signal) => reader().listPublished(signal)),
-				);
+				return await readWithDeadline(dependencies, async (signal) => {
+					try {
+						return adaptConvexShopCards(await reader().listShopCards(signal));
+					} catch {
+						// The site goes live before the backend that has `listShopCards`. Delete this
+						// fallback, `listPublished` here and `adaptConvexIndex` once that is released.
+						return adaptConvexIndex(await reader().listPublished(signal));
+					}
+				});
 			} catch {
 				unavailable();
 			}
