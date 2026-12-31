@@ -2,6 +2,7 @@
 import PortalHarness from "./PortalHarness.svelte";
 import ShopHarness from "./ShopHarness.svelte";
 import ProductHarness from "./ProductHarness.svelte";
+import ProductPhotoHarness from "./ProductPhotoHarness.svelte";
 import StickyHarness from "./StickyHarness.svelte";
 import CheckoutHarness from "./CheckoutHarness.svelte";
 import CartHarness from "./CartHarness.svelte";
@@ -12,6 +13,7 @@ import LiquidDetailsHarness from "./LiquidDetailsHarness.svelte";
 import MotionHarness from "./MotionHarness.svelte";
 import PrintHarness from "./PrintHarness.svelte";
 import DeliveryDownloadHarness from "./DeliveryDownloadHarness.svelte";
+import DeliveryPasswordHarness from "./DeliveryPasswordHarness.svelte";
 import BookingHarness from "./BookingHarness.svelte";
 import TurnstileHarness from "./TurnstileHarness.svelte";
 import Orders from "../../../src/routes/orders/+page.svelte";
@@ -74,6 +76,8 @@ if (params.get("populated") === "true") {
   <PortalHarness />
 {:else if fixture === "shop"}
   <ShopHarness />
+{:else if fixture === "product-photo"}
+  <ProductPhotoHarness />
 {:else if fixture === "product-css"}
   <ProductHarness />
 {:else if fixture === "sticky"}
@@ -96,6 +100,8 @@ if (params.get("populated") === "true") {
 	<PrintHarness />
 {:else if fixture === "delivery-downloads"}
 	<DeliveryDownloadHarness />
+{:else if fixture === "delivery-password"}
+	<DeliveryPasswordHarness />
 {:else if fixture === "booking"}
 	<BookingHarness />
 {:else if fixture === "turnstile"}

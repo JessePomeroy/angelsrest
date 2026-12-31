@@ -3,6 +3,8 @@ import { v } from "convex/values";
 import type { Doc } from "./_generated/dataModel";
 import { query, type QueryCtx } from "./_generated/server";
 import { requireCreator, requireSiteAdmin } from "./authHelpers";
+import { portfolioRevisionId } from "./helpers/portfolioData";
+import { contentRevisionId } from "./helpers/postContentGraph";
 import { resolveTenantContext } from "./helpers/tenantContext";
 
 // An export is a read-only projection, never a shared-database backup.
@@ -46,40 +48,33 @@ async function content(ctx: QueryCtx, doc: Doc<"contentDocuments">) {
 			revision.kind !== doc.kind
 		)
 			throw new Error("Export content revision is missing or mismatched");
+		// Read by display order: a reused draft row keeps the insertion order of its first save.
 		const [blocks, media, technical, references] = await Promise.all([
 			rows(
 				ctx.db
 					.query("contentBlocks")
-					.withIndex("by_documentId_and_revisionId", (q) =>
-						q.eq("documentId", doc._id).eq("revisionId", id),
-					)
+					.withIndex("by_revisionId_and_order", (q) => q.eq("revisionId", id))
 					.take(GRAPH_LIMIT + 1),
 				doc.siteUrl,
 			),
 			rows(
 				ctx.db
 					.query("contentMediaPlacements")
-					.withIndex("by_documentId_and_revisionId", (q) =>
-						q.eq("documentId", doc._id).eq("revisionId", id),
-					)
+					.withIndex("by_revisionId_and_role_and_order", (q) => q.eq("revisionId", id))
 					.take(GRAPH_LIMIT + 1),
 				doc.siteUrl,
 			),
 			rows(
 				ctx.db
 					.query("contentPostTechnicalItems")
-					.withIndex("by_documentId_and_revisionId", (q) =>
-						q.eq("documentId", doc._id).eq("revisionId", id),
-					)
+					.withIndex("by_revisionId_and_field_and_order", (q) => q.eq("revisionId", id))
 					.take(GRAPH_LIMIT + 1),
 				doc.siteUrl,
 			),
 			rows(
 				ctx.db
 					.query("contentReferences")
-					.withIndex("by_fromDocumentId_and_fromRevisionId", (q) =>
-						q.eq("fromDocumentId", doc._id).eq("fromRevisionId", id),
-					)
+					.withIndex("by_fromRevisionId_and_field_and_order", (q) => q.eq("fromRevisionId", id))
 					.take(GRAPH_LIMIT + 1),
 				doc.siteUrl,
 			),
@@ -96,7 +91,7 @@ async function content(ctx: QueryCtx, doc: Doc<"contentDocuments">) {
 		)
 			throw new Error("Export post graph is incomplete");
 		revisions.push({
-			id,
+			id: contentRevisionId(revision),
 			states: states(doc, id),
 			...pick(revision, ["schemaVersion", "payload", "checksum", "createdAt"]),
 			blocks: blocks.map((row) => pick(row, ["blockKey", "order", "block"])),
@@ -134,8 +129,10 @@ async function portfolio(ctx: QueryCtx, doc: Doc<"portfolioGalleries">) {
 		);
 		if (placements.length !== revision.placementCount)
 			throw new Error("Export portfolio placements are incomplete");
+		// Rows keep their insertion order when the photographer moves a photo.
+		placements.sort((a, b) => a.order - b.order);
 		revisions.push({
-			id,
+			id: portfolioRevisionId(revision),
 			states: states(doc, id),
 			...pick(revision, [
 				"title",

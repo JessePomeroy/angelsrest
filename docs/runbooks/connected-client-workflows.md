@@ -62,6 +62,13 @@ each published, visible collection. Detail remains available through
 `getPublishedBySlug`. The existing `listPublishedSummaries` response stays
 unchanged for existing consumers.
 
+`catalogProductGraphs.listShopCards` returns only what a shop index shows, for
+products on sale now. Use it instead of `listPublished` for a list of cards;
+product pages and checkout keep reading the full product. A site can publish 100
+products. `listPublished` still serves client sites and sets that limit: it reads
+every photo and private file in one query, about 45% of what Convex allows at 100
+typical products and all of it at about 220.
+
 ## Rollout order
 
 1. Merge verified backend source and publish its CRM API release.

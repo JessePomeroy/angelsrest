@@ -28,11 +28,26 @@ export function assertRevisionOwnership(
 	}
 }
 
+/** The revision id callers see. It changes on every save, even when the row does not. */
+export function portfolioRevisionId(revision: Doc<"portfolioGalleryRevisions">) {
+	return revision.latestSaveId ?? revision._id;
+}
+
+/** A published revision, and any row saved before `latestSaveId` existed, is copied instead. */
+export function canUpdateDraftInPlace(
+	gallery: Doc<"portfolioGalleries">,
+	draft: Doc<"portfolioGalleryRevisions">,
+) {
+	return draft.latestSaveId !== undefined && draft._id !== gallery.publishedRevisionId;
+}
+
 export function assertExpectedDraft(
 	gallery: Doc<"portfolioGalleries">,
+	draft: Doc<"portfolioGalleryRevisions"> | null,
 	expectedDraftRevisionId: Id<"portfolioGalleryRevisions"> | undefined,
 ) {
-	if (gallery.draftRevisionId !== expectedDraftRevisionId) {
+	const currentId = draft ? portfolioRevisionId(draft) : gallery.draftRevisionId;
+	if (currentId !== expectedDraftRevisionId) {
 		throw new Error("Portfolio draft conflict: reload before saving or publishing");
 	}
 }
@@ -115,7 +130,7 @@ export function toEditorRevision(
 ) {
 	if (!revision) return null;
 	return {
-		revisionId: revision._id,
+		revisionId: portfolioRevisionId(revision),
 		title: revision.title ?? null,
 		description: revision.description ?? null,
 		slug: revision.slug,
@@ -172,7 +187,7 @@ export async function loadPublicPortfolioGallery(
 
 	return {
 		galleryId: gallery._id,
-		revisionId: revision._id,
+		revisionId: portfolioRevisionId(revision),
 		sourceDocumentId: gallery.sourceDocumentId ?? null,
 		sourceDocumentRevision: revision.sourceDocumentRevision ?? null,
 		title: published.title,

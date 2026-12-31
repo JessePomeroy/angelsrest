@@ -16,3 +16,9 @@ test("server rendering includes the initial metadata page before hydration", () 
 	expect(body).toContain("View item 1 of 110");
 	expect(body).toContain("Show more");
 });
+
+test("a password gallery holds its button until the page can send the password", () => {
+	const data = { ...deliveryData, requiresPassword: true, images: [] };
+	const { body } = render(Page, { props: { data, form: null } });
+	expect(body).toMatch(/<button type="submit" disabled[^>]*>open gallery<\/button>/);
+});
