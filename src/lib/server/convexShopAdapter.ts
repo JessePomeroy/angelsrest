@@ -241,6 +241,8 @@ function productImage(item: Media) {
 		full: item.url("display1280"),
 		original: item.url("display2560"),
 		alt: item.alt ?? "",
+		width: item.width,
+		height: item.height,
 	};
 }
 

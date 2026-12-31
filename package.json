@@ -48,18 +48,18 @@
 		"convex-test": "^0.0.52",
 		"husky": "^9.1.7",
 		"jsdom": "^29.1.1",
-		"lint-staged": "^16.4.0",
+		"lint-staged": "^17.7.1",
 		"oxlint": "1.86.0",
 		"svelte": "^5.56.4",
 		"svelte-check": "^4.4.6",
-		"tsx": "^4.22.4",
+		"tsx": "^4.23.16",
 		"typescript": "^5.9.3",
 		"vite": "^7.3.8",
 		"vitest": "^4.1.12"
 	},
 	"dependencies": {
 		"@convex-dev/better-auth": "^0.13.1",
-		"@jessepomeroy/admin": "7.0.0",
+		"@jessepomeroy/admin": "7.0.2",
 		"@jessepomeroy/gallery-delivery": "workspace:^",
 		"@jessepomeroy/print-catalog": "workspace:^",
 		"@lucide/svelte": "^0.563.1",
@@ -75,7 +75,7 @@
 		"resend": "^6.12.2",
 		"sharp": "^0.35.5",
 		"stripe": "20.3.1",
-		"supports-color": "^10.2.2",
+		"supports-color": "^11.0.0",
 		"svelte-dnd-action": "^0.9.69"
 	},
 	"lint-staged": {
