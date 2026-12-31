@@ -48,6 +48,7 @@ function openModal(index: number) {
     - Phones: 90px, not the true width, keeps 2x to 3.5x screens on the 320px
       file (about 1.8x sharpness). The 768px file is 4 to 5 times the bytes.
       Tapping a photo still opens the large version.
+      The same for a phone on its side. Otherwise turning it fetches every photo seen so far again.
   -->
   <MagneticImages>
     <div class="image-grid">
@@ -60,7 +61,7 @@ function openModal(index: number) {
         >
           <img data-water-lens bind:this={gridPictures[i]}
             src={image.thumbnail} srcset={image.srcset}
-            sizes="(min-width: 1100px) calc((min(100vw, 1400px) - 104px) / 4), (min-width: 768px) calc((100vw - 96px) / 3), (min-width: 481px) calc((100vw - 40px) / 2), 90px"
+            sizes="(max-width: 1000px) and (max-height: 480px) 90px, (min-width: 1100px) calc((min(100vw, 1400px) - 104px) / 4), (min-width: 768px) calc((100vw - 96px) / 3), (min-width: 481px) calc((100vw - 40px) / 2), 90px"
             width={image.width} height={image.height}
             alt={image.alt || "Gallery image " + (i + 1)}
             loading={i === 0 ? "eager" : "lazy"} decoding="async"
