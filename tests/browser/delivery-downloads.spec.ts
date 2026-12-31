@@ -31,7 +31,7 @@ test.beforeEach(async ({ page }) => {
    const url = String(input);
    if (!url.startsWith("/fixture-download/")) return originalFetch(input, options);
    state.fetched.push(url);
-   if (state.mode === "failure") return new Response("failed", { status: 500 });
+   if (state.mode === "failure") return new Response("failed", { status: 404 });
    if (state.mode === "stream") return new Response(new ReadableStream({ cancel() { state.streamCanceled++; } }));
    return new Response("fixture bytes");
   };
@@ -92,6 +92,43 @@ test("a picker resolving after unmount starts no fetch or save", async ({ page }
  expect(await page.evaluate(() => window.downloadFixture.fetched)).toEqual([]);
  expect(await page.evaluate(() => window.downloadFixture.saved)).toEqual([]);
  await expect(page.getByRole("status")).toHaveCount(0);
+});
+
+test("choosing a folder for a gallery too large for one ZIP saves its photos without preparing a ZIP", async ({ page }) => {
+ await page.goto("/?fixture=delivery-downloads&large");
+ await page.evaluate(() => { window.downloadFixture.mode = "picker"; });
+ await page.getByLabel("choose location", { exact: true }).check();
+ await page.getByRole("button", { name: "download all", exact: true }).click();
+ await expect(page.getByRole("status")).toHaveText("choose a folder for 4 files.");
+ await page.evaluate(() => { window.downloadFixture.releasePicker?.(); });
+ await expect(page.getByRole("status")).toHaveText("saved 4 files.");
+ expect(await page.evaluate(() => window.downloadFixture.saved)).toEqual(["photo-1.jpg", "photo-2.jpg", "photo-3.jpg", "photo-4.jpg"]);
+});
+
+test("a folder save shows that it started, and says how far it got when it stops", async ({ page }) => {
+ await page.goto("/?fixture=delivery-downloads&large");
+ const answer = await page.evaluateHandle(() => {
+  const answers: Array<(status: number) => void> = [];
+  window.fetch = () => new Promise(resolve => { answers.push(status => resolve(new Response("fixture bytes", { status }))); });
+  return answers;
+ });
+ await page.getByLabel("choose location", { exact: true }).check();
+ await page.getByRole("button", { name: "download all", exact: true }).click();
+ await expect(page.getByRole("status")).toHaveText("saving 0/4 — photo-1.jpg");
+ await answer.evaluate(answers => answers[0](200));
+ await expect(page.getByRole("status")).toHaveText("saving 1/4 — photo-1.jpg");
+ await answer.evaluate(answers => { for (const reply of answers.slice(1)) reply(404); });
+ await expect(page.getByText("Saved 1 of 4 files. Choose the same folder to download the rest.", { exact: true })).toBeVisible();
+});
+
+test("a browser without folder saving still gets one prepared ZIP for a large gallery", async ({ page }) => {
+ await page.route("**/download/zip/prepare**", route => route.fulfill({ contentType: "application/json", body: JSON.stringify({ status: "queued", requestId: "fixture-request", imageCount: 4, totalBytes: 4 * 1024 ** 3, archiveBytes: 0, processedBytes: 0 }) }));
+ await page.addInitScript(() => { for (const picker of ["showDirectoryPicker", "showSaveFilePicker"]) Object.defineProperty(window, picker, { configurable: true, value: undefined }); });
+ await page.goto("/?fixture=delivery-downloads&large");
+ await expect(page.getByLabel("choose location", { exact: true })).toBeDisabled();
+ await page.getByRole("button", { name: "download all", exact: true }).click();
+ await expect(page.getByRole("status")).toHaveText("queued ZIP build...");
+ expect(await page.evaluate(() => window.downloadFixture.fetched)).toEqual([]);
 });
 
 test("small ZIP posts the existing capability fields and removes its form on unmount", async ({ page }) => {
