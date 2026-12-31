@@ -69,11 +69,33 @@ export function assertPostRevisionOwnership(
 	) throw new Error("Post revision ownership mismatch");
 }
 
-export function assertExpectedPostDraft(
+/** The revision id callers see. It changes on every save, even when the row does not. */
+export function contentRevisionId(revision: Doc<"contentRevisions">) {
+	return revision.latestSaveId ?? revision._id;
+}
+
+/**
+ * Only a draft this editor wrote may change after it is stored, and only until it is
+ * published or discarded. Everything else is copied: published and imported revisions,
+ * and any row saved before `latestSaveId` existed.
+ */
+export function canUpdateDraftInPlace(
 	document: Doc<"contentDocuments">,
+	draft: Doc<"contentRevisions">,
+) {
+	return (
+		draft.latestSaveId !== undefined
+		&& draft.source === "admin"
+		&& draft._id !== document.publishedRevisionId
+	);
+}
+
+export function assertExpectedPostDraft(
+	draft: Doc<"contentRevisions"> | null,
 	expectedDraftRevisionId: Id<"contentRevisions"> | undefined,
 ) {
-	if (document.draftRevisionId !== expectedDraftRevisionId) {
+	const currentId = draft ? contentRevisionId(draft) : undefined;
+	if (currentId !== expectedDraftRevisionId) {
 		throw new Error("Post draft conflict: reload before saving or publishing");
 	}
 }
@@ -308,9 +330,7 @@ export async function requirePostDraftRelations(
 	return { assets, targets };
 }
 
-export type LoadedPostRevision = Awaited<ReturnType<typeof loadPostRevision>>;
-
-export async function loadPostRevision(
+export async function getPostRevision(
 	ctx: PostCtx,
 	document: Doc<"contentDocuments">,
 	revisionId: Id<"contentRevisions"> | undefined,
@@ -319,7 +339,11 @@ export async function loadPostRevision(
 	const revision = await ctx.db.get(revisionId);
 	if (!revision) throw new Error("Post revision not found");
 	assertPostRevisionOwnership(revision, document);
-	const payload = asPostRevisionPayload(revision.payload);
+	return revision;
+}
+
+/** Every stored row of one revision, each list in display order. */
+export async function loadPostRows(ctx: PostCtx, revisionId: Id<"contentRevisions">) {
 	const [
 		blocks,
 		mainMedia,
@@ -330,14 +354,45 @@ export async function loadPostRevision(
 		materialRows,
 	] =
 		await Promise.all([
-			getPostBlocks(ctx, revision._id),
-			getPostMedia(ctx, revision._id, "main"),
-			getPostMedia(ctx, revision._id, "body"),
-			getPostReferences(ctx, revision._id, "author"),
-			getPostReferences(ctx, revision._id, "category"),
-			getPostTechnicalItems(ctx, revision._id, "equipment"),
-			getPostTechnicalItems(ctx, revision._id, "material"),
+			getPostBlocks(ctx, revisionId),
+			getPostMedia(ctx, revisionId, "main"),
+			getPostMedia(ctx, revisionId, "body"),
+			getPostReferences(ctx, revisionId, "author"),
+			getPostReferences(ctx, revisionId, "category"),
+			getPostTechnicalItems(ctx, revisionId, "equipment"),
+			getPostTechnicalItems(ctx, revisionId, "material"),
 		]);
+	return {
+		blocks,
+		mainMedia,
+		bodyMedia,
+		authorReferences,
+		categoryReferences,
+		equipmentRows,
+		materialRows,
+	};
+}
+
+export type LoadedPostRevision = Awaited<ReturnType<typeof loadPostRevision>>;
+
+export async function loadPostRevision(
+	ctx: PostCtx,
+	document: Doc<"contentDocuments">,
+	revisionId: Id<"contentRevisions"> | undefined,
+) {
+	const revision = await getPostRevision(ctx, document, revisionId);
+	if (!revision) return null;
+	const payload = asPostRevisionPayload(revision.payload);
+	const rows = await loadPostRows(ctx, revision._id);
+	const {
+		blocks,
+		mainMedia,
+		bodyMedia,
+		authorReferences,
+		categoryReferences,
+		equipmentRows,
+		materialRows,
+	} = rows;
 	assertRowsOwned(blocks, document, revision, "Post body block");
 	assertRowsOwned(mainMedia, document, revision, "Post main media");
 	assertRowsOwned(bodyMedia, document, revision, "Post body media");
@@ -459,12 +514,6 @@ export async function loadPostRevision(
 		revision,
 		payload,
 		draft,
-		blocks,
-		mainMedia,
-		bodyMedia,
-		authorReferences,
-		categoryReferences,
-		equipmentRows,
-		materialRows,
+		...rows,
 	};
 }

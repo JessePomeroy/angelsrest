@@ -4,6 +4,7 @@ import type { MutationCtx, QueryCtx } from "../_generated/server";
 import {
 	prepareCatalogProductGraphV2Draft,
 	projectCatalogProductPublicWebAsset,
+	requireReadyWebMediaAsset,
 } from "./catalogProductGraphAssets";
 import {
 	CATALOG_PRODUCT_GRAPH_V2_WEB_MEDIA_ROLES as WEB_MEDIA_ROLES,
@@ -13,7 +14,10 @@ import {
 import {
 	CATALOG_PRODUCT_GRAPH_V2_LIMITS,
 	type CatalogProductGraphV2Draft,
+	type CatalogShopCard,
 	validateCatalogProductGraphV2Draft,
+	validateCatalogProductGraphV2FixedPriceVariant,
+	validateCatalogProductGraphV2Variants,
 } from "./catalogProductGraphValidators";
 import {
 	validateCatalogProductKey,
@@ -424,6 +428,19 @@ async function loadCatalogProductGraphV2Rows(
 	return { variants, webMedia, printSources, setMembers, digitalFiles, shopPlacements };
 }
 
+function draftVariants(
+	rows: Array<Doc<"catalogProductVariants">>,
+): CatalogProductGraphV2Draft["variants"] {
+	return rows.map((variant) => ({
+		key: variant.variantKey,
+		order: variant.order,
+		materialOptionKey: variant.materialOptionKey,
+		sizeOptionKey: variant.sizeOptionKey,
+		retailPriceCents: variant.retailPriceCents,
+		status: variant.status,
+	}));
+}
+
 function draftFromStoredGraph(
 	revision: CatalogRevisionV2,
 	rows: Awaited<ReturnType<typeof loadCatalogProductGraphV2Rows>>,
@@ -442,14 +459,7 @@ function draftFromStoredGraph(
 			featured: shopPlacement.featured,
 			orderRank: shopPlacement.orderRank,
 		},
-		variants: rows.variants.map((variant) => ({
-			key: variant.variantKey,
-			order: variant.order,
-			materialOptionKey: variant.materialOptionKey,
-			sizeOptionKey: variant.sizeOptionKey,
-			retailPriceCents: variant.retailPriceCents,
-			status: variant.status,
-		})),
+		variants: draftVariants(rows.variants),
 		webMedia: canonicalWebMedia(rows.webMedia.map((placement) => ({
 			key: placement.placementKey,
 			order: placement.order,
@@ -682,6 +692,12 @@ function resolvePublicPrintOptions(variant: CatalogPublicVariantSource) {
 	};
 }
 
+/** The role of the picture a product must have, and the one its shop card shows. */
+function requiredDisplayRole(productKind: CatalogProduct["productKind"]) {
+	if (productKind === "print") return "primary";
+	return productKind === "print_set" ? "cover" : "gallery";
+}
+
 /** Publication policy layered on the already-proven immutable V2 graph. */
 export function validateCatalogProductGraphV2Publication(graph: LoadedCatalogProductGraphV2) {
 	const { draft } = graph;
@@ -714,11 +730,7 @@ export function validateCatalogProductGraphV2Publication(graph: LoadedCatalogPro
 		}
 	}
 
-	const requiredRole = draft.productKind === "print"
-		? "primary"
-		: draft.productKind === "print_set"
-		? "cover"
-		: "gallery";
+	const requiredRole = requiredDisplayRole(draft.productKind);
 	if (!draft.webMedia.some(({ role }) => role === requiredRole)) {
 		throw new Error(`Catalog ${draft.productKind} needs required display media before publishing`);
 	}
@@ -790,5 +802,123 @@ export function projectCatalogProductGraphV2Public(graphValue: LoadedCatalogProd
 				asset: projectCatalogProductPublicWebAsset(asset),
 			};
 		}),
+	};
+}
+
+const SHOP_CARD_SET_MEMBERS = 2;
+
+/**
+ * Read only the rows a shop card shows, and prove each of them. `card` is null
+ * for a product that is not on sale.
+ *
+ * Skipped here: the graph checksum, further photos and the private files. They
+ * cannot change after publishDraft proves them, because revisions are immutable
+ * and neither a photo nor a private file can be deleted while a revision uses it.
+ * The product page, the cart and checkout still load and prove the whole graph.
+ */
+export async function loadCatalogProductGraphV2ShopCard(
+	ctx: QueryCtx,
+	product: CatalogGraphV2Product,
+	revisionId: Id<"catalogProductRevisions"> | undefined,
+): Promise<{ revision: CatalogRevisionV2; card: CatalogShopCard | null } | null> {
+	if (!revisionId) return null;
+	const revision = await ctx.db.get(revisionId);
+	if (!revision) throw new Error("Catalog V2 revision not found");
+	assertCatalogProductGraphV2RevisionOwnership(revision, product);
+	assertCatalogProductGraphV2RevisionSummary(revision, product);
+	if (revision.saleAvailability !== "available") return { revision, card: null };
+	if (!revision.title || !revision.slug) {
+		throw new Error("Catalog publication copy validation mismatch");
+	}
+
+	const { productKind } = revision;
+	const isSet = productKind === "print_set";
+	const getMedia = async (role: ReturnType<typeof requiredDisplayRole> | "set_member", count: number) =>
+		await ctx.db
+			.query("catalogProductMediaPlacements")
+			.withIndex("by_revisionId_and_role_and_order", (query) =>
+				query.eq("revisionId", revisionId).eq("role", role),
+			)
+			.take(count);
+	const [variantRows, shopPlacements, display, members] = await Promise.all([
+		getGraphVariants(ctx, revisionId),
+		ctx.db
+			.query("catalogProductShopPlacements")
+			.withIndex("by_revisionId", (query) => query.eq("revisionId", revisionId))
+			.take(2),
+		getMedia(requiredDisplayRole(productKind), 1),
+		isSet ? getMedia("set_member", SHOP_CARD_SET_MEMBERS) : [],
+	]);
+	assertExactCount(
+		variantRows.length,
+		revision.variantCount,
+		CATALOG_PRODUCT_GRAPH_V2_LIMITS.variantsPerRevision,
+		"Catalog V2 variant",
+	);
+	assertRowsOwned(variantRows, product, revision, "Catalog V2 variant");
+	assertRowsOwned(shopPlacements, product, revision, "Catalog V2 shop-placement");
+	assertRowsOwned([...display, ...members], product, revision, "Catalog V2 web-media");
+	const [shopPlacement] = shopPlacements;
+	if (!shopPlacement || shopPlacements.length !== 1) {
+		throw new Error("Catalog V2 requires exactly one shop placement");
+	}
+	const [picture] = display;
+	const isUnusable = (row: Doc<"catalogProductMediaPlacements">, index: number) =>
+		row.order !== index || !row.altText;
+	if (!picture || display.some(isUnusable) || members.some(isUnusable)) {
+		throw new Error(`Catalog ${productKind} needs required display media before publishing`);
+	}
+
+	// The product cannot be bought without its private file or its set members.
+	if (
+		(productKind === "print" && revision.printSourceCount !== 1)
+		|| (productKind === "digital_download" && revision.digitalFileCount !== 1)
+		|| (isSet && members.length !== Math.min(revision.setMemberCount, SHOP_CARD_SET_MEMBERS))
+		|| (isSet && members.length === 0)
+	) throw new Error("An available product is missing its files");
+
+	const variants = draftVariants(variantRows);
+	validateCatalogProductGraphV2Variants({ variants });
+	if (productKind !== "print" && !isSet) {
+		validateCatalogProductGraphV2FixedPriceVariant({ variants });
+	}
+	const prices = variants.filter(({ status }) => status === "enabled").map((variant) => {
+		if (variant.retailPriceCents === undefined) {
+			throw new Error("Every enabled variant needs a retail price before publishing");
+		}
+		if (productKind === "print" || isSet) resolvePublicPrintOptions(variant);
+		return variant.retailPriceCents;
+	});
+	if (prices.length === 0) {
+		throw new Error("An available product needs an enabled variant before publishing");
+	}
+
+	const [image, ...memberAssets] = await Promise.all(
+		[picture, ...members].map(async ({ assetId }) =>
+			await requireReadyWebMediaAsset(ctx, product.siteUrl, assetId)
+		),
+	);
+	if (!image) throw new Error("Catalog public media asset is missing");
+	return {
+		revision,
+		card: {
+			productKind,
+			title: revision.title,
+			slug: revision.slug,
+			featured: shopPlacement.featured,
+			orderRank: shopPlacement.orderRank ?? null,
+			startingPriceCents: Math.min(...prices),
+			image: {
+				assetId: image.assetId,
+				width: image.source.width,
+				height: image.source.height,
+			},
+			printSet: isSet
+				? {
+					description: revision.description ?? null,
+					memberAssetIds: memberAssets.map(({ assetId }) => assetId),
+				}
+				: null,
+		},
 	};
 }
