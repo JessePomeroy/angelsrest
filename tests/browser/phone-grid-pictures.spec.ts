@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
 
 const pages = [
 	{ name: "shop", url: "/?fixture=shop&responsive=1", pictures: ".catalog-columns img" },
@@ -8,6 +8,16 @@ const pages = [
 		pictures: ".image-grid img",
 	},
 ];
+
+async function answerCandidates(page: Page) {
+	await page.route("**/*-candidates/*.svg", async (route) => {
+		const size = Number(/-(\d+)\.svg/.exec(route.request().url())?.[1]);
+		await route.fulfill({
+			contentType: "image/svg+xml",
+			body: `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}"/>`,
+		});
+	});
+}
 
 for (const { name, url, pictures } of pages) {
 	for (const [width, deviceScaleFactor, expected] of [
@@ -27,13 +37,7 @@ for (const { name, url, pictures } of pages) {
 				viewport: { width, height: 844 },
 			});
 			const page = await context.newPage();
-			await page.route("**/*-candidates/*.svg", async (route) => {
-				const size = Number(/-(\d+)\.svg/.exec(route.request().url())?.[1]);
-				await route.fulfill({
-					contentType: "image/svg+xml",
-					body: `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}"/>`,
-				});
-			});
+			await answerCandidates(page);
 			await page.goto(url);
 			const first = page.locator(pictures).first();
 			await first.evaluate((image: HTMLImageElement) => image.decode());
@@ -46,4 +50,31 @@ for (const { name, url, pictures } of pages) {
 			await context.close();
 		});
 	}
+
+	test(`turning a phone in the ${name} grid does not fetch the pictures again`, async ({
+		browser,
+		baseURL,
+	}) => {
+		const context = await browser.newContext({
+			baseURL,
+			deviceScaleFactor: 3,
+			viewport: { width: 390, height: 844 },
+		});
+		const page = await context.newPage();
+		const fetched: string[] = [];
+		page.on("request", (request) => {
+			const file = /-candidates\/.*-(\d+)\.svg/.exec(request.url());
+			if (file) fetched.push(file[1]);
+		});
+		await answerCandidates(page);
+		await page.goto(url);
+		const first = page.locator(pictures).first();
+		await first.evaluate((image: HTMLImageElement) => image.decode());
+		await page.setViewportSize({ width: 844, height: 390 });
+		await expect.poll(async () => (await first.boundingBox())?.width).toBeGreaterThan(230);
+		// The browser chooses a file again shortly after the turn.
+		await page.waitForTimeout(300);
+		expect(new Set(fetched)).toEqual(new Set(["320"]));
+		await context.close();
+	});
 }

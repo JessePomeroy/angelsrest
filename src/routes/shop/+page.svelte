@@ -131,12 +131,12 @@ const categories = [
                             class:featured-card={product.featured}
                         >
                             {#if product.preview}
-                                <!-- 90px, not the true card width, keeps 2x to 3.5x phones on the 320px file (about 1.8x sharpness in the card). The next one up, 768px, is about 7 times the bytes. -->
+                                <!-- 90px, not the true card width, keeps 2x to 3.5x phones on the 320px file (about 1.8x sharpness in the card). The next one up, 768px, is about 7 times the bytes. The same for a phone on its side. Otherwise turning it fetches every photo seen so far again. -->
                                 <div class="image-clip" data-magnetic-target>
                                     <img
                                         src={product.preview}
                                         srcset={product.previewSrcset}
-                                        sizes="(max-width: 480px) 90px, (max-width: 767px) calc((100vw - 54px) / 2), 33vw"
+                                        sizes="(max-width: 480px) 90px, (max-width: 1000px) and (max-height: 480px) 90px, (max-width: 767px) calc((100vw - 54px) / 2), 33vw"
                                         width={product.previewWidth}
                                         height={product.previewHeight}
                                         loading={index < 2 ? "eager" : "lazy"}
