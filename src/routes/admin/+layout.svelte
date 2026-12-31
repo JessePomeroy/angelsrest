@@ -217,8 +217,11 @@ async function fetchAccessToken({ forceRefreshToken }: { forceRefreshToken: bool
 	const confirmed = forceRefreshToken ? undefined : takeConfirmedToken();
 	if (!confirmed && !hadFirstToken) awaitingFirstToken = true;
 	const token = confirmed ?? (await loginRenewal.fetchAccessToken());
-	hadFirstToken = true;
-	awaitingFirstToken = false;
+	// Convex asks once more, at once, when its first request brings no token.
+	if (token || forceRefreshToken) {
+		hadFirstToken = true;
+		awaitingFirstToken = false;
+	}
 	return token;
 }
 const convexClient = setupConvex(PUBLIC_CONVEX_URL, ADMIN_CONVEX_OPTIONS);

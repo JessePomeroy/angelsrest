@@ -302,7 +302,9 @@ describe("connection opened before the login is known", () => {
 		expect(sockets[0].logins).toHaveLength(1);
 
 		sockets[0].accept(1);
-		await pass(TOKEN_LIFE_SECONDS - 10);
+		await pass(TOKEN_LIFE_SECONDS - 20);
+		expect(sockets[0].logins).toHaveLength(1);
+		await pass(10);
 		expect(sockets[0].logins).toHaveLength(2);
 	});
 
@@ -315,5 +317,27 @@ describe("connection opened before the login is known", () => {
 
 		expect(pageField()).toBeNull();
 		expect(document.body.textContent).toContain("could not verify your session");
+	});
+
+	it("does not hide it either when the first answer was empty", async () => {
+		connectAdminConvexEarly();
+		await vi.advanceTimersByTimeAsync(1000);
+		answers.token = () => (asked.token === 1 ? new Response(null, { status: 401 }) : never());
+		await open();
+		await vi.advanceTimersByTimeAsync(15_100);
+
+		expect(asked.token).toBe(2);
+		expect(pageField()).toBeNull();
+		expect(document.body.textContent).toContain("could not verify your session");
+	});
+
+	it("keeps offering the sign-in when both answers are empty", async () => {
+		connectAdminConvexEarly();
+		answers.token = () => new Response(null, { status: 401 });
+		await open();
+		await pass(20);
+
+		expect(asked.token).toBe(2);
+		expect(document.body.textContent).toContain("your session expired");
 	});
 });
