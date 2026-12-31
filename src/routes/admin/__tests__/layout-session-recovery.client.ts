@@ -179,6 +179,41 @@ describe("real shared guard with host server-session recovery", () => {
 		expect(document.querySelector("[data-protected-child]")).not.toBeNull();
 	});
 
+	it.each([
+		"directly",
+		"after signing out",
+	])("closes the page of one account when another signs in elsewhere %s", async (order) => {
+		await open(authorized);
+		expect(document.querySelector("[data-protected-child]")).not.toBeNull();
+
+		const refresh = deferred();
+		boundary.invalidate.mockReturnValue(refresh.promise);
+		if (order === "after signing out") {
+			boundary.emit({ data: null, isPending: false });
+			await settle();
+			expect(document.querySelector(".login-form")).not.toBeNull();
+		}
+		boundary.emit({ data: { user: { email: "other@example.test" } }, isPending: false });
+		await settle();
+		expectNoChildren();
+		expect(boundary.invalidate).toHaveBeenCalledOnce();
+
+		component?.setServerSession({ ...authorized, email: "other@example.test" });
+		refresh.resolve();
+		await settle();
+		expect(document.querySelector("[data-protected-child]")).not.toBeNull();
+		expect(boundary.invalidate).toHaveBeenCalledOnce();
+	});
+
+	it("keeps the page closed when the other account has no access", async () => {
+		await open(authorized);
+		boundary.emit({ data: { user: { email: "other@example.test" } }, isPending: false });
+		component?.setServerSession({ status: "unauthorized", email: "other@example.test" });
+		await settle();
+		expect(document.body.textContent).toContain("not authorized");
+		expectNoChildren();
+	});
+
 	it("handles rejected refresh and a single explicit retry that becomes authorized", async () => {
 		boundary.invalidate.mockRejectedValueOnce(new Error("Synthetic network failure"));
 		await open({ status: "unauthenticated" });
