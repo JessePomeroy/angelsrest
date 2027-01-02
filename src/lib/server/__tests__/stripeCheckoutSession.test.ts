@@ -117,6 +117,31 @@ describe("createPaymentCheckoutSession", () => {
 		expect(create).not.toHaveBeenCalled();
 	});
 
+	it.each([
+		["a connected account", { requestOptions: { stripeAccount: "acct_123" } }, [false]],
+		["lines without a tax classification", {}, []],
+	] as const)("refuses automatic tax for %s", async (_label, tenant, digitalLines) => {
+		const { stripe, create } = makeStripe();
+		await expect(
+			createPaymentCheckoutSession({
+				purpose: "order",
+				stripe,
+				lineItems: [buildCheckoutLineItem({ name: "Archival print", unitAmountCents: 4200 })],
+				successUrl: "https://example.test/success",
+				cancelUrl: "https://example.test/cancel",
+				metadata: {
+					checkoutAdmissionVersion: "1",
+					checkoutAdmissionHandleHash: "a".repeat(64),
+				},
+				idempotencyKey: "checkout-admission-v1:test",
+				expiresAt: 1_800_086_100,
+				tenantCheckout: { session: {}, metadata: {}, platformFeeAmount: 0, ...tenant },
+				automaticTax: { digitalLines },
+			}),
+		).rejects.toThrow("Automatic tax is limited to hub-owned checkout lines");
+		expect(create).not.toHaveBeenCalled();
+	});
+
 	it("creates a payment checkout session only for the explicit open state", async () => {
 		runtimeEnv.ORDER_PRODUCERS_STATE = "open";
 		const { stripe, create } = makeStripe();

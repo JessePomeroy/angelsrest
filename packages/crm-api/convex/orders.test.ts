@@ -392,6 +392,45 @@ function setOrderProducersState(state: string | undefined) {
 	else process.env.ORDER_PRODUCERS_STATE = state;
 }
 
+describe("order sales tax", () => {
+	test("stores the charged tax and returns it to the customer lookup", async () => {
+		const t = convexTest(schema, modules);
+		const created = await t.mutation(api.orders.create, {
+			...orderArgs("cs_tax_charged"),
+			subtotal: 8400,
+			tax: 504,
+			total: 8904,
+		});
+
+		expect(await t.run((ctx) => ctx.db.get(created._id))).toMatchObject({
+			subtotal: 8400,
+			tax: 504,
+			total: 8904,
+		});
+		expect(
+			await t.query(api.orders.lookupForCustomer, {
+				siteUrl: SITE_URL,
+				email: "buyer@example.com",
+				orderNumber: created.orderNumber,
+				lookupSecret: ORDER_LOOKUP_SECRET,
+			}),
+		).toMatchObject({ total: 8904, tax: 504 });
+	});
+
+	test.each([
+		["negative", -1],
+		["fractional", 50.4],
+		["above the total", 8401],
+	])("rejects %s tax without a write", async (_label, tax) => {
+		const t = convexTest(schema, modules);
+
+		await expect(
+			t.mutation(api.orders.create, { ...orderArgs(`cs_tax_${tax}`), tax }),
+		).rejects.toThrow("Order tax must be nonnegative");
+		expect(await t.run((ctx) => ctx.db.query("orders").take(1))).toEqual([]);
+	});
+});
+
 describe("order producer gate", () => {
 	test.each([
 		["missing", undefined],

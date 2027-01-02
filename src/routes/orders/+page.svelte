@@ -184,6 +184,9 @@ const statusLabels: Record<string, string> = {
 							</li>
 						{/each}
 					</ul>
+					{#if order.tax}
+						<p class="order-tax">Sales tax: {formatCents(order.tax)}</p>
+					{/if}
 					<p class="order-total">
 						Total: {formatCents(order.total)}
 					</p>
@@ -220,6 +223,7 @@ const statusLabels: Record<string, string> = {
     .items-list > :not(:last-child) { margin-block-start: 0; margin-block-end: 0.25rem; }
     .item-row { display: flex; justify-content: space-between; font-size: var(--text-sm); line-height: var(--text-sm--line-height); }
     .item-price { color: oklch(70.7% 0.022 261.325); }
+    .order-tax { color: oklch(70.7% 0.022 261.325); text-align: right; }
     .order-total { font-weight: 500; text-align: right; }
     .status-badge[data-status="new"] { background-color: oklch(54.6% 0.245 262.881); }
     .status-badge[data-status="printing"] { background-color: oklch(79.5% 0.184 86.047); color: black; }
